@@ -1,0 +1,42 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import type { TestProject } from 'vitest/node';
+
+const run = promisify(execFile);
+const compose = (...args: string[]) =>
+  run('docker', [
+    'compose',
+    ...['-f', 'infra/compose/compose.yaml', '-f', 'infra/compose/compose.integration.yaml'],
+    ...args,
+  ]);
+
+const urls = {
+  admin: 'postgres://postgres:local-admin@127.0.0.1:54321/saas',
+  core: 'postgres://app_core:local-core@127.0.0.1:64321/saas',
+  identity: 'postgres://app_identity:local-identity@127.0.0.1:64321/saas',
+  system: 'postgres://app_system:local-system@127.0.0.1:64321/saas',
+  queue: 'redis://127.0.0.1:63791',
+  cache: 'redis://127.0.0.1:63801',
+  smtp: 'smtp://127.0.0.1:1026',
+  mailbox: 'http://127.0.0.1:8026',
+};
+
+declare module 'vitest' {
+  interface ProvidedContext {
+    urls: typeof urls;
+  }
+}
+
+/**
+ * Starts real PostgreSQL, PgBouncer and Redis in memory. Set KEEP_TEST_ENV=1 to leave them running, which
+ * makes the next run start in about a second.
+ */
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  await compose('up', '-d', '--wait', 'postgres', 'pgbouncer', 'redis-queue', 'redis-cache', 'mail');
+  await compose('run', '--rm', 'migrate');
+  project.provide('urls', urls);
+  return async () => {
+    if (!process.env['KEEP_TEST_ENV']) await compose('down', '-v');
+  };
+}

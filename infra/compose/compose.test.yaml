@@ -1,0 +1,48 @@
+# Throwaway database for tests. Data lives in memory and nothing is published to the host.
+# Run: docker compose -p saas-test -f infra/compose/compose.yaml -f infra/compose/compose.test.yaml up --exit-code-from db-test db-test
+services:
+  postgres:
+    command:
+      [
+        postgres,
+        -c,
+        shared_buffers=256MB,
+        -c,
+        random_page_cost=1.1,
+        -c,
+        fsync=off,
+        -c,
+        full_page_writes=off,
+        -c,
+        synchronous_commit=off,
+      ]
+    volumes: !override
+      - ../../db/bootstrap:/docker-entrypoint-initdb.d:ro
+    tmpfs: ['/var/lib/postgresql:size=2g']
+    ports: !reset []
+
+  # Applies every migration, rolls all of them back, then applies them again.
+  migrate:
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        dbmate migrate --strict
+        for f in /db/migrations/*.sql; do dbmate rollback; done
+        dbmate migrate --strict
+
+  pgbouncer:
+    ports: !reset []
+
+  db-test:
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-admin}
+      PGDATABASE: saas
+      APP_CORE_PASSWORD: ${APP_CORE_PASSWORD:-local-core}
+    volumes: ['../../db:/db:ro']
+    entrypoint: [/bin/bash, /db/tests/run.sh]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }

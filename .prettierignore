@@ -1,0 +1,5 @@
+**/dist
+pnpm-lock.yaml
+docs
+db
+apps/core/src/platform/database/schema.ts

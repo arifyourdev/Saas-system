@@ -1,0 +1,37 @@
+{
+  "name": "saas-system",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "setup:env": "node scripts/create-env.mjs",
+    "dev:infra": "docker compose --env-file .env -f infra/compose/compose.yaml up -d --wait postgres pgbouncer redis-queue redis-cache mail && docker compose --env-file .env -f infra/compose/compose.yaml run --rm migrate",
+    "dev:api": "pnpm --filter @saas/core dev:api",
+    "dev:worker": "pnpm --filter @saas/core dev:worker",
+    "check": "pnpm build && pnpm lint && pnpm boundaries && pnpm test",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "format": "prettier --write .",
+    "boundaries": "depcruise apps/core/src packages/contracts/src --config .dependency-cruiser.cjs",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration --project integration-exclusive",
+    "generate:db": "pnpm --filter @saas/core generate:db",
+    "generate:openapi": "pnpm build && pnpm --filter @saas/core generate:openapi",
+    "dev:build": "tsc -b --watch",
+    "test:db": "sh db/test.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}

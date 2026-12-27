@@ -1,0 +1,122 @@
+import { randomUUID } from 'node:crypto';
+
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import {
+  StandardSchemaSerializerInterceptor,
+  StandardSchemaValidationPipe,
+  VersioningType,
+  type DynamicModule,
+} from '@nestjs/common';
+import { NestFactory, Reflector } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { trace } from '@opentelemetry/api';
+import type { FastifyRequest } from 'fastify';
+
+import type { Cache } from '../cache/cache.js';
+import type { ApiConfig } from '../config/config.js';
+import { workContext } from '../context/work-context.js';
+import { AppError } from '../errors/app-error.js';
+import { ProblemFilter } from '../errors/problem.filter.js';
+import { nestLogger, type Logger } from '../logging/logger.js';
+import { AccessGuard } from './access.js';
+
+/** Builds the API without listening. main, the tests and the OpenAPI generator all start here. */
+export async function createApiApp(
+  module: DynamicModule,
+  config: ApiConfig,
+  logger: Logger,
+  cache: Cache,
+): Promise<NestFastifyApplication> {
+  const adapter = new FastifyAdapter({
+    logger: false,
+    bodyLimit: 1024 * 1024,
+    requestTimeout: 30_000,
+    // Longer than a load balancer's idle timeout (60 s), or it may reuse a connection as we close it.
+    keepAliveTimeout: 65_000,
+    forceCloseConnections: 'idle',
+    // Count only our own proxies. Everything further left in X-Forwarded-For was written by the client.
+    trustProxy: (_address: string, hop: number) => hop < config.TRUSTED_PROXY_HOPS,
+    // One ID for logs, traces and the error the user reports.
+    genReqId: () => trace.getActiveSpan()?.spanContext().traceId ?? randomUUID().replaceAll('-', ''),
+  });
+  const app = await NestFactory.create<NestFastifyApplication>(module, adapter, {
+    logger: nestLogger(logger),
+    abortOnError: false,
+  });
+
+  const server = adapter.getInstance();
+  server.addHook('onRequest', (request, reply, done) => {
+    void reply.header('x-request-id', request.id);
+    workContext.run({ requestId: request.id, ip: request.ip }, done);
+  });
+  server.addHook('onResponse', (request, reply, done) => {
+    // The route pattern rather than the URL: queries can hold search text and other personal data.
+    const route = request.routeOptions.url ?? 'unmatched';
+    if (!isHealth(request) || reply.statusCode >= 400) {
+      logger.info(
+        {
+          method: request.method,
+          route,
+          status: reply.statusCode,
+          ms: Math.round(reply.elapsedTime),
+          ip: request.ip,
+        },
+        'request',
+      );
+    }
+    done();
+  });
+
+  await app.register(helmet, {
+    // Responses are data. If a browser is ever tricked into rendering one, it may load and run nothing.
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    },
+  });
+  await app.register(cors, {
+    origin: config.CORS_ORIGINS,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+    exposedHeaders: ['etag', 'retry-after', 'x-request-id'],
+    maxAge: 600,
+  });
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    max: config.RATE_LIMIT_PER_MINUTE,
+    timeWindow: 60_000,
+    redis: cache.redis,
+    nameSpace: 'rate:ip:',
+    // General limits fail open: a cache outage should not become an API outage. Login limits will not.
+    skipOnError: true,
+    allowList: isHealth,
+    errorResponseBuilder: (_request, { after }) => new AppError('rate_limited', `Try again in ${after}`),
+  });
+
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  app.useGlobalGuards(app.get(AccessGuard));
+  app.useGlobalPipes(
+    new StandardSchemaValidationPipe({
+      transform: true,
+      exceptionFactory: (issues) =>
+        new AppError(
+          'validation_failed',
+          undefined,
+          issues.map(({ path = [], message }) => ({
+            path: path.map((part) => String(typeof part === 'object' ? part.key : part)).join('.'),
+            message,
+          })),
+        ),
+    }),
+  );
+  app.useGlobalInterceptors(new StandardSchemaSerializerInterceptor(app.get(Reflector)));
+  app.useGlobalFilters(new ProblemFilter(logger));
+  return app;
+}
+
+function isHealth(request: FastifyRequest): boolean {
+  return request.routeOptions.url?.startsWith('/health/') ?? false;
+}

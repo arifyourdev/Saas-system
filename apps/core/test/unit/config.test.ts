@@ -1,0 +1,51 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+
+import { expect, test } from 'vitest';
+
+import { loadApiConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
+
+const signing = generateKeyPairSync('ed25519')
+  .privateKey.export({ format: 'der', type: 'pkcs8' })
+  .toString('base64');
+const valid = {
+  NODE_ENV: 'test',
+  DATABASE_URL_CORE: 'postgres://app_core:hunter2@db/saas',
+  DATABASE_URL_IDENTITY: 'postgres://app_identity:hunter2@db/saas',
+  REDIS_CACHE_URL: 'redis://cache',
+  API_URL: 'https://api.example',
+  WEB_URL: 'https://app.example',
+  APP_SECRET_KEYS: `k1:${randomBytes(32).toString('base64')}`,
+  AUTH_SIGNING_KEYS: `k1:${signing}`,
+};
+
+test('applies defaults, and reads an empty value as not set', () => {
+  expect(loadApiConfig({ ...valid, PORT: '' })).toMatchObject({
+    PORT: 3000,
+    CORS_ORIGINS: [],
+    TRUSTED_PROXY_HOPS: 0,
+  });
+});
+
+test('names every problem at once but never shows a value', () => {
+  const load = () => loadWorkerConfig({ ...valid, DATABASE_URL_SYSTEM: 'mysql://root:hunter2@db' });
+  expect(load).toThrow(/DATABASE_URL_SYSTEM.*REDIS_QUEUE_URL/);
+  expect(load).not.toThrow(/hunter2/);
+});
+
+test.each(['*', 'https://ok.example,*', 'https://ok.example/path'])(
+  'refuses the origin %s',
+  (CORS_ORIGINS) => {
+    expect(() => loadApiConfig({ ...valid, CORS_ORIGINS })).toThrow(/CORS_ORIGINS/);
+  },
+);
+
+test.each([
+  ['too short', 'APP_SECRET_KEYS', 'k1:c2hvcnQ='],
+  ['no id', 'APP_SECRET_KEYS', randomBytes(32).toString('base64')],
+  ['repeated id', 'APP_SECRET_KEYS', `${valid.APP_SECRET_KEYS},${valid.APP_SECRET_KEYS}`],
+  ['not a signing key', 'AUTH_SIGNING_KEYS', valid.APP_SECRET_KEYS],
+])('refuses a key that is %s, without showing it', (_name, variable, value) => {
+  const load = () => loadApiConfig({ ...valid, [variable]: value });
+  expect(load).toThrow(variable);
+  expect(load).not.toThrow(value);
+});

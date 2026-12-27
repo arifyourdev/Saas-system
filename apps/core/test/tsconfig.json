@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "emitDeclarationOnly": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "exclude": ["dist"],
+  "include": [".", "../../../vitest.config.ts"],
+  "references": [{ "path": ".." }, { "path": "../../../packages/contracts" }]
+}

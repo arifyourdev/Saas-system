@@ -1,0 +1,20 @@
+# Throwaway services for the integration tests. Data lives in memory. Separate ports and project name, so
+# the tests can run while the development environment is up. apps/core/test/integration/environment.ts starts and stops it.
+name: saas-integration
+
+services:
+  postgres:
+    command: [postgres, -c, fsync=off, -c, full_page_writes=off, -c, synchronous_commit=off]
+    volumes: !override
+      - ../../db/bootstrap:/docker-entrypoint-initdb.d:ro
+    tmpfs: ['/var/lib/postgresql:size=1g']
+    ports: !override ['127.0.0.1:54321:5432']
+  pgbouncer:
+    ports: !override ['127.0.0.1:64321:6432']
+  redis-queue:
+    volumes: !reset []
+    ports: !override ['127.0.0.1:63791:6379']
+  mail:
+    ports: !override ['127.0.0.1:1026:1025', '127.0.0.1:8026:8025']
+  redis-cache:
+    ports: !override ['127.0.0.1:63801:6379']

@@ -1,0 +1,13 @@
+# Send only what the image needs. Everything else, secrets included, stays out of the build.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/contracts
+!apps/core/package.json
+!apps/core/tsconfig.json
+!apps/core/src
+**/node_modules
+**/dist
+**/*.tsbuildinfo

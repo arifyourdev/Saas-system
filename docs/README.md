@@ -1,0 +1,43 @@
+# Architecture documentation
+
+| Milestone | Status |
+|---|---|
+| 1. Requirements and architecture | Approved 2026-12-27, with the defaults for decisions D1 to D4 |
+| 2. Database | Approved 2026-12-27: [design](database/README.md), [table reference](database/tables.md) |
+| 3. Backend structure | Approved 2026-12-27: [guide](backend/README.md) |
+| 4. Authentication and access | Approved 2026-12-27: [guide](identity-access/README.md) |
+
+## Read in this order
+
+| # | Document | What it settles |
+|---|---|---|
+| 1 | [Requirements](architecture/01-requirements.md) | Scope, assumptions, missing decisions, conflicts in the brief, targets |
+| 2 | [System architecture](architecture/02-system-architecture.md) | Containers, modules, request path, tenancy, events, real-time, failure handling |
+| 3 | [AI architecture](architecture/03-ai-architecture.md) | Agent loop, tool permissions, approvals, RAG, cost control |
+| 4 | [Security and threat model](architecture/04-security.md) | Trust boundaries, threats, controls, how each is tested |
+| 5 | [Capacity and cost](architecture/05-capacity-and-cost.md) | Load arithmetic, sizing, bottlenecks, benchmark plan, running cost |
+| 6 | [Delivery plan](architecture/06-delivery-plan.md) | Repository layout, milestone order, Milestone 1 checklist |
+
+## Architecture decision records
+
+| ADR | Decision |
+|---|---|
+| [0001](adr/0001-modular-monolith.md) | Modular monolith, one image with three process types |
+| [0002](adr/0002-tenancy-shared-schema-rls.md) | Shared schema with row-level security |
+| [0003](adr/0003-pgbouncer.md) | PgBouncer rather than RDS Proxy |
+| [0004](adr/0004-postgres-only-defer-mongodb.md) | PostgreSQL for all durable data; MongoDB deferred |
+| [0005](adr/0005-sql-first-kysely.md) | SQL-first migrations with Kysely, not an ORM |
+| [0006](adr/0006-outbox-bullmq.md) | Transactional outbox, BullMQ, two Redis instances |
+| [0007](adr/0007-realtime.md) | Socket.IO carrying change hints, not state |
+| [0008](adr/0008-sessions-and-tokens.md) | Short access tokens, rotating refresh tokens, server-side sessions |
+| [0009](adr/0009-authorization.md) | Scoped RBAC with permissions as code |
+| [0010](adr/0010-ai-service.md) | Separate AI service that owns its agent loop |
+| [0011](adr/0011-vector-search.md) | pgvector, with Voyage embeddings |
+| [0012](adr/0012-aws-runtime-and-edge.md) | ECS Fargate behind CloudFront and an ALB; where Nginx fits |
+| [0013](adr/0013-frontend.md) | Next.js, TanStack Query for server state, Zustand for UI state |
+| [0014](adr/0014-http-layer.md) | Fastify, with one Zod schema for each request and response |
+
+## Evidence
+
+[Spike 001](architecture/spikes/001-rls-pooling/README.md) tests the tenant isolation design on
+PostgreSQL 18 behind PgBouncer. Its results shaped ADRs 0002 and 0003.

@@ -1,0 +1,415 @@
+import { randomUUID } from 'node:crypto';
+
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { orgPermissions, projectPermissions, type Permission } from '@saas/contracts';
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { readProjectPermissions } from '../../src/modules/access/index.js';
+import type { OrgAccess } from '../../src/platform/http/access.js';
+import { buildOpenApi } from '../../src/platform/http/openapi.js';
+import {
+  addMember,
+  admin,
+  Browser,
+  count,
+  createOrgWithRoles,
+  openCoreDb,
+  startApi,
+  type BuiltInRole,
+  type Org,
+} from './support.js';
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+type OrgRole = 'owner' | 'admin' | 'member' | 'viewer';
+const orgRoles: OrgRole[] = ['owner', 'admin', 'member', 'viewer'];
+
+let app: NestFastifyApplication;
+let org: Org;
+let other: Org;
+let people: Record<OrgRole, { b: Browser; userId: string }>;
+let stranger: { b: Browser; userId: string };
+
+beforeAll(async () => {
+  app = await startApi();
+  [org, other] = await Promise.all([createOrgWithRoles(), createOrgWithRoles()]);
+  const members = await Promise.all(
+    orgRoles.map(async (role) => [role, await addMember(app, org, role)] as const),
+  );
+  people = Object.fromEntries(members) as typeof people;
+  stranger = await addMember(app, other, 'owner');
+});
+
+const version = async (table: string, where: string, id: string) =>
+  (await admin.query<{ version: number }>(`SELECT version FROM ${table} WHERE ${where} = $1`, [id])).rows[0]
+    ?.version ?? 0;
+const assign = async (b: Browser, userId: string, roleId: string, inOrg = org) =>
+  b.send(
+    'PUT',
+    `/v1/orgs/${inOrg.id}/members/${userId}/role`,
+    { roleId },
+    { 'if-match': `"${await version('core.organization_members', 'user_id', userId)}"` },
+  );
+const createRole = (b: Browser, permissions: Permission[], scope = 'org', inOrg = org) =>
+  b.post(`/v1/orgs/${inOrg.id}/roles`, { scope, name: `R ${randomUUID().slice(0, 8)}`, permissions });
+
+test('code and database know the same permissions', async () => {
+  const { rows } = await admin.query<{ key: string; scope: string }>(
+    'SELECT key, scope FROM core.permissions',
+  );
+  const keys = (scope: string) =>
+    rows
+      .filter((row) => row.scope === scope)
+      .map((row) => row.key)
+      .sort();
+  expect(keys('org')).toEqual([...orgPermissions].sort());
+  expect(keys('project')).toEqual([...projectPermissions].sort());
+});
+
+/** Every organization route, who may use it, and a body that passes validation. Written out by hand on purpose. */
+const matrix: { route: string; allowed: OrgRole[]; body?: () => object }[] = [
+  { route: 'GET /v1/orgs/{orgId}/me', allowed: ['owner', 'admin', 'member', 'viewer'] },
+  { route: 'GET /v1/orgs/{orgId}/roles', allowed: ['owner', 'admin', 'member', 'viewer'] },
+  {
+    route: 'POST /v1/orgs/{orgId}/roles',
+    allowed: ['owner', 'admin'],
+    body: () => ({ scope: 'org', name: randomUUID(), permissions: [] }),
+  },
+  {
+    route: 'PATCH /v1/orgs/{orgId}/roles/{roleId}',
+    allowed: ['owner', 'admin'],
+    body: () => ({ name: 'Changed' }),
+  },
+  { route: 'DELETE /v1/orgs/{orgId}/roles/{roleId}', allowed: ['owner', 'admin'] },
+  {
+    route: 'PUT /v1/orgs/{orgId}/members/{userId}/role',
+    allowed: ['owner', 'admin'],
+    body: () => ({ roleId: org.roles.viewer }),
+  },
+];
+
+const documentedRoutes = (): string[] =>
+  Object.entries(buildOpenApi(app).paths)
+    .filter(([path]) => path.includes('{orgId}'))
+    .flatMap(([path, item]) =>
+      Object.keys(item)
+        .filter((key) => ['get', 'post', 'put', 'patch', 'delete'].includes(key))
+        .map((method) => `${method.toUpperCase()} ${path}`),
+    );
+const call = (b: Browser, route: string, ids: Record<string, string>, body?: object) => {
+  const [method = '', path = ''] = route.split(' ');
+  const url = path.replace(/\{(\w+)\}/g, (_, name: string) => ids[name] ?? randomUUID());
+  return b.send(method as Method, url, body, { 'if-match': '"1"' });
+};
+
+describe('who may do what', () => {
+  test('the matrix covers every organization route', () => {
+    expect(documentedRoutes().sort()).toEqual(matrix.map(({ route }) => route).sort());
+  });
+
+  test.each(matrix)('$route', async ({ route, allowed, body }) => {
+    for (const role of orgRoles) {
+      const { status } = await call(people[role].b, route, { orgId: org.id }, body?.());
+      if (allowed.includes(role)) expect([200, 201, 404], `${role}: ${status}`).toContain(status);
+      else expect(status, role).toBe(403);
+    }
+  });
+
+  test('built-in roles hold what the design says', async () => {
+    const all = [...orgPermissions].sort();
+    const expected: Record<OrgRole, string[]> = {
+      owner: all,
+      admin: all.filter((key) => key !== 'org.delete' && key !== 'billing.manage'),
+      member: ['ai.use', 'org.read', 'project.create', 'project.read_open'],
+      viewer: ['analytics.read', 'org.read', 'project.read_open'],
+    };
+    for (const role of orgRoles) {
+      expect((await people[role].b.get(`/v1/orgs/${org.id}/me`)).body.permissions).toEqual(expected[role]);
+    }
+  });
+});
+
+describe('another organization', () => {
+  // Taken from the API description, so a new route is covered without anyone remembering to add it.
+  test('looks like it does not exist, on every route', async () => {
+    const routes = documentedRoutes();
+    expect(routes.length).toBeGreaterThan(0);
+    const ids = { orgId: org.id, roleId: org.roles.viewer, userId: people.viewer.userId };
+    for (const route of routes) {
+      const real = await call(stranger.b, route, ids);
+      const invented = await call(stranger.b, route, { ...ids, orgId: randomUUID() });
+      expect([real.status, real.body.code], route).toEqual([404, 'not_found']);
+      expect({ ...real.body, requestId: '' }).toEqual({ ...invented.body, requestId: '' });
+      expect((await call(stranger.b, route, { ...ids, orgId: 'x' })).status, route).toBe(404);
+      expect((await call(new Browser(app), route, ids)).status, route).toBe(401);
+    }
+  });
+
+  test('cannot be reached with its IDs from inside your own', async () => {
+    const foreign = { roleId: other.roles.viewer, userId: stranger.userId };
+    for (const { route, body } of matrix.filter((entry) => /roleId|userId/.test(entry.route))) {
+      const answer = await call(people.owner.b, route, { orgId: org.id, ...foreign }, body?.());
+      expect(answer.status, route).toBe(404);
+    }
+    const planted = await assign(people.owner.b, people.viewer.userId, other.roles.owner);
+    expect(planted.body.code).toBe('invalid_reference');
+    expect((await stranger.b.get(`/v1/orgs/${other.id}/me`)).body.role.name).toBe('Owner');
+  });
+
+  test('closes to a member who is suspended or removed, and to everyone when it is suspended or deleted', async () => {
+    const closed = await createOrgWithRoles();
+    const reads = async (sql: string) => {
+      const { b, userId } = await addMember(app, closed, 'owner');
+      await admin.query(sql, sql.includes('user_id') ? [closed.id, userId] : [closed.id]);
+      return (await b.get(`/v1/orgs/${closed.id}/me`)).status;
+    };
+    const member = 'UPDATE core.organization_members';
+    await addMember(app, closed, 'owner'); // the owner every organization must keep
+    expect(await reads('SELECT $1::uuid')).toBe(200);
+    expect(await reads(`${member} SET status = 'suspended' WHERE org_id = $1 AND user_id = $2`)).toBe(404);
+    expect(
+      await reads(`${member} SET status = 'removed', removed_at = now() WHERE org_id = $1 AND user_id = $2`),
+    ).toBe(404);
+    expect(await reads(`UPDATE core.organizations SET status = 'suspended' WHERE id = $1`)).toBe(404);
+    expect(
+      await reads(`UPDATE core.organizations SET status = 'active', deleted_at = now() WHERE id = $1`),
+    ).toBe(404);
+  });
+});
+
+describe('raising your own rights', () => {
+  test('nobody can create a role with more than they hold', async () => {
+    const answer = await createRole(people.admin.b, ['org.read', 'billing.manage']);
+    expect(answer.status).toBe(403);
+    expect(answer.body.detail).toContain('billing.manage');
+    expect((await createRole(people.owner.b, ['org.read', 'billing.manage'])).status).toBe(201);
+  });
+
+  test('an admin can neither make an owner nor remove one', async () => {
+    for (const target of [people.admin, people.viewer]) {
+      expect((await assign(people.admin.b, target.userId, org.roles.owner)).status).toBe(403);
+    }
+    expect((await assign(people.admin.b, people.owner.userId, org.roles.viewer)).status).toBe(403);
+  });
+
+  test('role.manage alone gives nothing else', async () => {
+    const { id } = (await createRole(people.owner.b, ['org.read', 'role.manage'])).body as { id: string };
+    const { b } = await addMember(app, org, { id });
+    const mine = await b.send(
+      'PATCH',
+      `/v1/orgs/${org.id}/roles/${id}`,
+      { permissions: ['org.read', 'role.manage', 'member.update'] },
+      { 'if-match': '"1"' },
+    );
+    expect(mine.status).toBe(403);
+    // Project permissions reach every project the role is used in, so they need the matching organization right.
+    expect((await createRole(b, ['project.delete'], 'project')).status).toBe(403);
+    expect((await createRole(people.admin.b, ['project.read', 'project.delete'], 'project')).status).toBe(
+      201,
+    );
+  });
+
+  test('a demoted admin cannot use the cached minute to climb back', async () => {
+    const demoted = await addMember(app, org, 'admin');
+    expect((await demoted.b.get(`/v1/orgs/${org.id}/me`)).status).toBe(200); // fills the cache
+    // Straight in the database, so nothing clears the cache.
+    await admin.query(
+      'UPDATE core.organization_members SET role_id = $1 WHERE org_id = $2 AND user_id = $3',
+      [org.roles.viewer, org.id, demoted.userId],
+    );
+    expect((await demoted.b.get(`/v1/orgs/${org.id}/me`)).body.role.name).toBe('Admin');
+    expect((await assign(demoted.b, demoted.userId, org.roles.admin)).status).toBe(403);
+  });
+
+  test('two owners demoting each other at the same moment leave one', async () => {
+    const duel = await createOrgWithRoles();
+    const [x, y] = await Promise.all([addMember(app, duel, 'owner'), addMember(app, duel, 'owner')]);
+    const answers = await Promise.all([
+      assign(x.b, y.userId, duel.roles.member, duel),
+      assign(y.b, x.userId, duel.roles.member, duel),
+    ]);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 403]);
+    const last = answers[0].status === 200 ? x : y;
+    expect((await assign(last.b, last.userId, duel.roles.admin, duel)).body).toMatchObject({
+      code: 'rule_violated',
+    });
+  });
+});
+
+describe('roles', () => {
+  test('a change works at once, although permissions are cached', async () => {
+    const { b, userId } = await addMember(app, org, 'viewer');
+    const permissions = async () => (await b.get(`/v1/orgs/${org.id}/me`)).body.permissions as string[];
+    const role = (await createRole(people.owner.b, ['org.read', 'audit.read'])).body as {
+      id: string;
+      version: number;
+    };
+    expect(await permissions()).not.toContain('audit.read');
+    expect((await assign(people.owner.b, userId, role.id)).status).toBe(200);
+    expect(await permissions()).toEqual(['audit.read', 'org.read']);
+    await people.owner.b.send(
+      'PATCH',
+      `/v1/orgs/${org.id}/roles/${role.id}`,
+      { permissions: ['org.read'] },
+      { 'if-match': `"${role.version}"` },
+    );
+    expect(await permissions()).toEqual(['org.read']);
+  });
+
+  test('two people editing: the second is told, not overwritten', async () => {
+    const role = (await createRole(people.owner.b, ['org.read'])).body as { id: string; version: number };
+    const edit = (name: string, headers: Record<string, string> = { 'if-match': `"${role.version}"` }) =>
+      people.owner.b.send('PATCH', `/v1/orgs/${org.id}/roles/${role.id}`, { name }, headers);
+    expect((await edit(`A ${role.id}`)).status).toBe(200);
+    expect((await edit('B')).status).toBe(412);
+    expect((await edit('B', {})).status).toBe(428);
+  });
+
+  test('built-in, duplicate, mixed and used roles are protected', async () => {
+    const { b } = people.owner;
+    const path = `/v1/orgs/${org.id}/roles`;
+    expect((await b.send('DELETE', `${path}/${org.roles.viewer}`)).body.code).toBe('rule_violated');
+    expect(
+      (await b.send('PATCH', `${path}/${org.roles.viewer}`, { permissions: [] }, { 'if-match': '"1"' })).body
+        .code,
+    ).toBe('rule_violated');
+    expect((await b.post(path, { scope: 'org', name: 'OWNER', permissions: [] })).status).toBe(409);
+    expect((await createRole(b, ['org.read', 'task.create'])).body.errors).toMatchObject([
+      { path: 'permissions' },
+    ]);
+    const { id } = (await createRole(b, ['org.read'])).body as { id: string };
+    const change = await b.send(
+      'PATCH',
+      `${path}/${id}`,
+      { permissions: ['task.create'] },
+      { 'if-match': '"1"' },
+    );
+    expect(change.body.errors).toMatchObject([{ path: 'permissions' }]);
+    const holder = await addMember(app, org, { id });
+    expect((await b.send('DELETE', `${path}/${id}`)).status).toBe(409);
+    await assign(b, holder.userId, org.roles.viewer);
+    expect((await b.send('DELETE', `${path}/${id}`)).status).toBe(200);
+    // A project role cannot be given to a member of the organization.
+    expect((await assign(b, holder.userId, org.roles.project_manager)).body.code).toBe('invalid_reference');
+  });
+
+  test('changes are in the audit log and announced, and refused ones are not', async () => {
+    const { userId } = await addMember(app, org, 'viewer');
+    await assign(people.admin.b, userId, org.roles.owner);
+    await assign(people.admin.b, userId, org.roles.member);
+    const { rows } = await admin.query(
+      'SELECT actor_user_id, action, metadata FROM core.audit_logs WHERE target_id = $1',
+      [userId],
+    );
+    expect(rows).toEqual([
+      {
+        actor_user_id: people.admin.userId,
+        action: 'member.role_changed',
+        metadata: { from: org.roles.viewer, to: org.roles.member },
+      },
+    ]);
+    expect(await count('core.outbox_events WHERE aggregate_id = $1', [userId])).toBe(1);
+  });
+});
+
+test('an organization can require two-step sign-in', async () => {
+  const strict = await createOrgWithRoles();
+  await admin.query('UPDATE core.organizations SET require_mfa = true WHERE id = $1', [strict.id]);
+  const { b, userId } = await addMember(app, strict, 'owner');
+  expect((await b.get(`/v1/orgs/${strict.id}/me`)).body).toMatchObject({ code: 'mfa_required' });
+  expect((await b.get('/v1/me')).status).toBe(200); // or they could not turn it on
+  const verified = await addMember(app, strict, 'owner');
+  await admin.query('UPDATE identity.sessions SET mfa_verified_at = now() WHERE user_id = $1', [
+    verified.userId,
+  ]);
+  expect((await verified.b.get(`/v1/orgs/${strict.id}/me`)).status).toBe(200);
+  expect(userId).not.toBe(verified.userId);
+});
+
+test('without the cache, permissions still come from the database', async () => {
+  const degraded = await startApi({ REDIS_CACHE_URL: 'redis://127.0.0.1:1' });
+  const { b, userId } = await addMember(degraded, org, 'viewer');
+  expect((await createRole(b, [])).status).toBe(403);
+  const owner = new Browser(degraded);
+  owner.token = people.owner.b.token;
+  expect((await assign(owner, userId, org.roles.admin)).status).toBe(200);
+  expect((await createRole(b, [])).status).toBe(201);
+});
+
+describe('inside a project', () => {
+  const db = openCoreDb();
+  const project = async (visibility: 'org' | 'private'): Promise<string> => {
+    const { rows } = await admin.query<{ id: string }>(
+      `INSERT INTO core.projects (org_id, key, name, visibility, created_by) VALUES ($1, $2, 'P', $3, $4) RETURNING id`,
+      [org.id, `P${randomUUID().slice(0, 6).toUpperCase()}`, visibility, people.owner.userId],
+    );
+    return rows[0]?.id ?? '';
+  };
+  const permissions = async (role: OrgRole, projectId: string, userId = people[role].userId, inOrg = org) => {
+    const { rows } = await admin.query<{ permission_key: Permission }>(
+      'SELECT permission_key FROM core.role_permissions WHERE role_id = $1',
+      [inOrg.roles[role]],
+    );
+    const access: OrgAccess = {
+      orgId: inOrg.id,
+      userId,
+      roleId: inOrg.roles[role],
+      roleName: role,
+      permissions: new Set(rows.map((row) => row.permission_key)),
+      requiresMfa: false,
+    };
+    return [...(await db.tenant(access, (tx) => readProjectPermissions(tx, access, projectId)))].sort();
+  };
+  const everything = [...projectPermissions].sort();
+  const developer = [
+    'attachment.create',
+    'comment.create',
+    'project.read',
+    'report.read',
+    'task.assign',
+    'task.create',
+    'task.update',
+  ];
+  const join = (projectId: string, userId: string, role: BuiltInRole) =>
+    admin.query(
+      'INSERT INTO core.project_members (org_id, project_id, user_id, role_id) VALUES ($1, $2, $3, $4)',
+      [org.id, projectId, userId, org.roles[role]],
+    );
+
+  test('open projects can be read by all, private ones only by their members and admins', async () => {
+    const [open, closed] = [await project('org'), await project('private')];
+    expect(await permissions('viewer', open)).toEqual(['project.read']);
+    expect(await permissions('member', closed)).toEqual([]);
+    expect(await permissions('admin', closed)).toEqual(everything);
+    await join(closed, people.member.userId, 'developer');
+    expect(await permissions('member', closed)).toEqual(developer);
+  });
+
+  test('a team gives its role, added to your own', async () => {
+    const id = await project('private');
+    const { userId } = await addMember(app, org, 'member');
+    const team = await admin.query<{ id: string }>(
+      'INSERT INTO core.teams (org_id, name) VALUES ($1, $2) RETURNING id',
+      [org.id, randomUUID()],
+    );
+    const teamId = team.rows[0]?.id;
+    await admin.query('INSERT INTO core.team_members (org_id, team_id, user_id) VALUES ($1, $2, $3)', [
+      org.id,
+      teamId,
+      userId,
+    ]);
+    await admin.query(
+      'INSERT INTO core.project_teams (org_id, project_id, team_id, role_id) VALUES ($1, $2, $3, $4)',
+      [org.id, id, teamId, org.roles.project_viewer],
+    );
+    expect(await permissions('member', id, userId)).toEqual(['project.read', 'report.read']);
+    await join(id, userId, 'developer');
+    expect(await permissions('member', id, userId)).toEqual(developer);
+  });
+
+  test('nothing for a deleted project or one of another organization', async () => {
+    const id = await project('org');
+    expect(await permissions('owner', id, stranger.userId, other)).toEqual([]);
+    await admin.query('UPDATE core.projects SET deleted_at = now() WHERE id = $1', [id]);
+    expect(await permissions('owner', id)).toEqual([]);
+  });
+});

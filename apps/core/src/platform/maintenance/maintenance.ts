@@ -1,0 +1,143 @@
+import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Queue, Worker } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { sql } from 'kysely';
+
+import type { SystemDb } from '../database/system-db.js';
+import type { OutboxRelay } from '../events/outbox-relay.js';
+import type { Logger } from '../logging/logger.js';
+import { closeWorker } from '../queue/redis.js';
+
+export interface Task {
+  /** Cron, in UTC. */
+  schedule: string;
+  /** Returns how many things it changed. Must be safe to run twice. */
+  run: () => Promise<number>;
+}
+
+/** A task that a module adds to the schedule. */
+export interface MaintenanceTask extends Task {
+  readonly name: string;
+}
+
+const purgeBatch = 1_000;
+
+/** Scheduled upkeep. The schedule lives in Redis, so each run happens once however many workers there are. */
+export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
+  readonly tasks: Record<string, Task>;
+  #queue: Queue | undefined;
+  #worker: Worker | undefined;
+
+  constructor(
+    private readonly db: SystemDb,
+    relay: OutboxRelay,
+    private readonly redis: Redis,
+    private readonly logger: Logger,
+    extra: readonly MaintenanceTask[] = [],
+  ) {
+    this.tasks = {
+      'republish-unprocessed-events': { schedule: '* * * * *', run: () => relay.republishUnprocessed() },
+      'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
+      'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
+      'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
+      ...Object.fromEntries(
+        extra.map((task) => [task.name, { schedule: task.schedule, run: () => task.run() }]),
+      ),
+    };
+  }
+
+  onApplicationBootstrap(): void {
+    // Not awaited: with Redis down, the process must still start and report that it is not ready.
+    this.start().catch((err: unknown) => {
+      this.logger.error({ err }, 'could not set up maintenance schedules');
+    });
+  }
+
+  private async start(): Promise<void> {
+    const queue = new Queue('maintenance', { connection: this.redis });
+    this.#queue = queue;
+    queue.on('error', () => undefined); // logged by the connection
+    this.#worker = new Worker('maintenance', (job) => this.run(job.name), { connection: this.redis });
+    this.#worker.on('error', (err) => {
+      this.logger.warn({ err }, 'maintenance worker error');
+    });
+    this.#worker.on('failed', (job, err) => {
+      this.logger.error({ err, task: job?.name }, 'maintenance task failed');
+    });
+    for (const [name, task] of Object.entries(this.tasks)) {
+      await queue.upsertJobScheduler(
+        name,
+        { pattern: task.schedule, tz: 'UTC' },
+        {
+          name,
+          opts: {
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 5_000 },
+            removeOnComplete: true,
+            removeOnFail: 50,
+          },
+        },
+      );
+    }
+    // Schedules outlive the code that made them, so remove any that this release no longer has.
+    for (const { key } of await queue.getJobSchedulers()) {
+      if (!(key in this.tasks)) await queue.removeJobScheduler(key);
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.#worker) await closeWorker(this.#worker, this.redis);
+    await this.#queue?.close();
+    this.redis.disconnect();
+  }
+
+  async run(name: string): Promise<void> {
+    const task = this.tasks[name];
+    if (!task) return;
+    const count = await task.run();
+    if (count > 0) this.logger.info({ task: name, count }, 'maintenance task changed rows');
+  }
+
+  private async createPartitions(): Promise<number> {
+    return await this.db.transaction(async (tx) => {
+      const { rows } = await sql<{ n: number }>`select app.ensure_month_partitions(3) as n`.execute(tx);
+      return rows[0]?.n ?? 0;
+    });
+  }
+
+  private async deleteOldEvents(): Promise<number> {
+    return await this.db.transaction(async (tx) => {
+      const deleted = await Promise.all([
+        tx
+          .deleteFrom('outbox_events')
+          .where('published_at', '<', sql<Date>`now() - interval '7 days'`)
+          .executeTakeFirst(),
+        // Kept longer than the events, or an event delivered late would be applied twice.
+        tx
+          .deleteFrom('processed_events')
+          .where('processed_at', '<', sql<Date>`now() - interval '21 days'`)
+          .executeTakeFirst(),
+        tx
+          .deleteFrom('idempotency_keys')
+          .where('expires_at', '<', sql<Date>`now()`)
+          .executeTakeFirst(),
+      ]);
+      return deleted.reduce((sum, result) => sum + Number(result.numDeletedRows), 0);
+    });
+  }
+
+  private async purgeSoftDeleted(): Promise<number> {
+    let total = 0;
+    for (;;) {
+      // One transaction per batch keeps locks short.
+      const count = await this.db.transaction(async (tx) => {
+        const { rows } = await sql<{ n: number }>`select app.purge_soft_deleted(${purgeBatch}) as n`.execute(
+          tx,
+        );
+        return rows[0]?.n ?? 0;
+      });
+      total += count;
+      if (count === 0) return total;
+    }
+  }
+}

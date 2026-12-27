@@ -1,0 +1,32 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+
+import { CleanUpIdentity, EmailConsumer, IdentityWorkerModule } from './modules/identity/index.js';
+import type { WorkerConfig } from './platform/config/config.js';
+import { CoreDb } from './platform/database/core-db.js';
+import { EventQueues } from './platform/events/event-queues.js';
+import { EventsModule } from './platform/events/events.module.js';
+import { HealthModule } from './platform/health/health.js';
+import type { Logger } from './platform/logging/logger.js';
+import { PlatformModule } from './platform/platform.module.js';
+
+/** Everything that reacts to events or runs on a schedule is listed here. */
+@Module({})
+export class WorkerModule {
+  static register(config: WorkerConfig, logger: Logger): DynamicModule {
+    return {
+      module: WorkerModule,
+      imports: [
+        PlatformModule.register(config, logger),
+        EventsModule.register(config, {
+          modules: [IdentityWorkerModule.register(config)],
+          consumers: [EmailConsumer],
+          tasks: [CleanUpIdentity],
+        }),
+        HealthModule.register([CoreDb, EventQueues], (db, queues) => ({
+          database: () => db.ping(),
+          queue: () => queues.ping(),
+        })),
+      ],
+    };
+  }
+}

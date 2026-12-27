@@ -1,0 +1,111 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto';
+
+import { z } from 'zod';
+
+import type { SecretKey } from '../crypto/keyring.js';
+
+const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
+const redisUrl = z.url({ protocol: /^rediss?$/ });
+const port = z.coerce.number().int().min(0).max(65535);
+
+/** `id:base64,id:base64`. The first key makes new values; the others still read old ones. */
+const keyList = z.string().transform((list, context) => {
+  const keys = list.split(',').map((entry) => {
+    const [id = '', value = ''] = entry.split(':');
+    return { id, secret: Buffer.from(value, 'base64') };
+  });
+  const valid = keys.every(({ id, secret }) => /^[\w-]{1,20}$/.test(id) && secret.length >= 32);
+  if (!valid || new Set(keys.map((key) => key.id)).size !== keys.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'expected id:base64 pairs with unique ids and 32 bytes or more',
+    });
+    return z.NEVER;
+  }
+  return keys as [SecretKey, ...SecretKey[]];
+});
+
+export interface SigningKey {
+  id: string;
+  privateKey: KeyObject;
+}
+
+const signingKeys = keyList.transform((keys, context) => {
+  try {
+    const parsed = keys.map(({ id, secret }) => ({
+      id,
+      privateKey: createPrivateKey({ key: secret, format: 'der', type: 'pkcs8' }),
+    }));
+    if (parsed.every(({ privateKey }) => privateKey.asymmetricKeyType === 'ed25519')) {
+      return parsed as [SigningKey, ...SigningKey[]];
+    }
+  } catch {
+    // Reported below. The original error could quote the key.
+  }
+  context.addIssue({ code: 'custom', message: 'expected Ed25519 private keys' });
+  return z.NEVER;
+});
+
+const origin = z
+  .url({ protocol: /^https?$/ })
+  .refine((value) => URL.canParse(value) && new URL(value).origin === value, 'expected scheme and host only');
+
+const shared = {
+  NODE_ENV: z.enum(['development', 'test', 'production']),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+  DATABASE_URL_CORE: postgresUrl,
+  DATABASE_URL_IDENTITY: postgresUrl,
+  /** Encrypts MFA secrets and signs links and cookies. */
+  APP_SECRET_KEYS: keyList,
+  /** Where people use the product. Emails and OAuth sign-in lead back here. */
+  WEB_URL: origin,
+  /** Connections to PgBouncer held by one process. PgBouncer decides how many reach PostgreSQL. */
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+};
+
+const apiSchema = z.object({
+  ...shared,
+  PORT: port.default(3000),
+  REDIS_CACHE_URL: redisUrl,
+  /** Signs access tokens. Only the API holds these; other services verify with the public keys. */
+  AUTH_SIGNING_KEYS: signingKeys,
+  /** Public address of this API, used as the token issuer and for OAuth callbacks. */
+  API_URL: origin,
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  CORS_ORIGINS: z
+    .string()
+    .default('')
+    .transform((list) => list.split(',').filter(Boolean))
+    // A wildcard here would let any website call the API as a signed-in user.
+    .pipe(z.array(origin)),
+});
+
+const workerSchema = z.object({
+  ...shared,
+  WORKER_PORT: port.default(3001),
+  DATABASE_URL_SYSTEM: postgresUrl,
+  REDIS_QUEUE_URL: redisUrl,
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+  MAIL_FROM: z.string().min(3),
+});
+
+export type ApiConfig = z.infer<typeof apiSchema>;
+export type WorkerConfig = z.infer<typeof workerSchema>;
+
+export const loadApiConfig = (env: NodeJS.ProcessEnv): ApiConfig => parse(apiSchema, env);
+export const loadWorkerConfig = (env: NodeJS.ProcessEnv): WorkerConfig => parse(workerSchema, env);
+
+/** Fails at startup, naming every bad variable but never its value: these include passwords. */
+function parse<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.infer<T> {
+  // A line such as `PORT=` in an .env file means "not set".
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const result = schema.safeParse(present);
+  if (result.success) return result.data;
+  const names = result.error.issues.map((issue) => `${issue.path.join('.')} (${issue.code})`);
+  throw new Error(`Invalid configuration: ${names.join(', ')}`);
+}
