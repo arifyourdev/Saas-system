@@ -1,6 +1,7 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 
+import { markApplied } from './request-claim.js';
 import type { DB } from './schema.js';
 import { inTransaction, openDatabase, type PoolOptions } from './transaction.js';
 
@@ -26,7 +27,11 @@ export class CoreDb implements OnApplicationShutdown {
 
   /** Work inside one organization. userId is null for background jobs. */
   tenant<T>(scope: { orgId: string; userId: string | null }, work: (tx: TenantTx) => Promise<T>): Promise<T> {
-    return inTransaction(this.#db, scope, (tx) => work(tx as TenantTx));
+    return inTransaction(this.#db, scope, async (tx) => {
+      const result = await work(tx as TenantTx);
+      await markApplied(tx, scope);
+      return result;
+    });
   }
 
   /** Work for a signed-in user before an organization is chosen, such as listing their organizations. */

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { trace } from '@opentelemetry/api';
 import type { OrgPermission, Permission } from '@saas/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -113,6 +114,8 @@ export class AccessGuard implements CanActivate {
     const access = params.success ? await this.orgAccess.find(params.data.orgId, principal.userId) : null;
     if (!access) throw new AppError('not_found');
     if (log) log.orgId = access.orgId;
+    // On traces and logs only. On metrics, thousands of organizations would create too many series.
+    trace.getActiveSpan()?.setAttribute('app.org_id', access.orgId);
     if (access.requiresMfa && !principal.mfa) throw new AppError('mfa_required');
     if (!access.permissions.has(rule.permission)) throw new AppError('forbidden');
     request.access = access;

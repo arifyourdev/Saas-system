@@ -67,6 +67,15 @@ test('code and database know the same permissions', async () => {
 
 /** Every organization route, who may use it, and a body that passes validation. Written out by hand on purpose. */
 const matrix: { route: string; allowed: OrgRole[]; body?: () => object }[] = [
+  { route: 'GET /v1/orgs/{orgId}', allowed: ['owner', 'admin', 'member', 'viewer'] },
+  { route: 'PATCH /v1/orgs/{orgId}', allowed: ['owner', 'admin'], body: () => ({ name: randomUUID() }) },
+  {
+    route: 'PATCH /v1/orgs/{orgId}/security',
+    allowed: ['owner', 'admin'],
+    body: () => ({ individualAnalyticsEnabled: true }),
+  },
+  { route: 'PATCH /v1/orgs/{orgId}/ai', allowed: ['owner', 'admin'], body: () => ({ enabled: false }) },
+  { route: 'GET /v1/orgs/{orgId}/usage', allowed: ['owner', 'admin'] },
   { route: 'GET /v1/orgs/{orgId}/me', allowed: ['owner', 'admin', 'member', 'viewer'] },
   { route: 'GET /v1/orgs/{orgId}/roles', allowed: ['owner', 'admin', 'member', 'viewer'] },
   {
@@ -109,7 +118,7 @@ describe('who may do what', () => {
   test.each(matrix)('$route', async ({ route, allowed, body }) => {
     for (const role of orgRoles) {
       const { status } = await call(people[role].b, route, { orgId: org.id }, body?.());
-      if (allowed.includes(role)) expect([200, 201, 404], `${role}: ${status}`).toContain(status);
+      if (allowed.includes(role)) expect([200, 201, 404, 412], `${role}: ${status}`).toContain(status);
       else expect(status, role).toBe(403);
     }
   });

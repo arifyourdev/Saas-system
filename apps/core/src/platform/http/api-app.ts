@@ -22,6 +22,8 @@ import { AppError } from '../errors/app-error.js';
 import { ProblemFilter } from '../errors/problem.filter.js';
 import { nestLogger, type Logger } from '../logging/logger.js';
 import { AccessGuard } from './access.js';
+import { IdempotencyInterceptor } from './idempotency.js';
+import { QuotaGuard } from './quota.js';
 
 /** Builds the API without listening. main, the tests and the OpenAPI generator all start here. */
 export async function createApiApp(
@@ -81,7 +83,13 @@ export async function createApiApp(
     origin: config.CORS_ORIGINS,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    exposedHeaders: ['etag', 'retry-after', 'x-request-id'],
+    exposedHeaders: [
+      'retry-after',
+      'x-request-id',
+      'x-ratelimit-limit',
+      'x-ratelimit-remaining',
+      'idempotency-replayed',
+    ],
     maxAge: 600,
   });
   await app.register(cookie);
@@ -97,7 +105,7 @@ export async function createApiApp(
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-  app.useGlobalGuards(app.get(AccessGuard));
+  app.useGlobalGuards(app.get(AccessGuard), app.get(QuotaGuard)); // in this order
   app.useGlobalPipes(
     new StandardSchemaValidationPipe({
       transform: true,
@@ -112,7 +120,11 @@ export async function createApiApp(
         ),
     }),
   );
-  app.useGlobalInterceptors(new StandardSchemaSerializerInterceptor(app.get(Reflector)));
+  // The first is outermost, so it saves responses after the second has filtered them.
+  app.useGlobalInterceptors(
+    app.get(IdempotencyInterceptor),
+    new StandardSchemaSerializerInterceptor(app.get(Reflector)),
+  );
   app.useGlobalFilters(new ProblemFilter(logger));
   return app;
 }

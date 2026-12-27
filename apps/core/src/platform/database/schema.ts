@@ -126,6 +126,10 @@ export interface DatabaseClusters {
 }
 
 export interface IdempotencyKeys {
+  /**
+   * When the change was committed. Set without a response, it means the change went through but its answer was lost.
+   */
+  applied_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   expires_at: Generated<Timestamp>;
   id: Generated<string>;

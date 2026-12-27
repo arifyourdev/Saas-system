@@ -117,7 +117,8 @@ The trace continues through the outbox into the worker.
 | `REDIS_QUEUE_URL` | Worker | Required | Jobs; must not evict |
 | `PORT`, `WORKER_PORT` | API, worker | 3000, 3001 | |
 | `DATABASE_POOL_SIZE` | Both | 10 | Connections to PgBouncer for each process |
-| `RATE_LIMIT_PER_MINUTE` | API | 300 | For each IP address |
+| `RATE_LIMIT_PER_MINUTE` | API | 3000 | For each IP address |
+| `USER_RATE_LIMIT_PER_MINUTE` | API | 300 | For each signed-in person. See [quotas](../tenancy/README.md#request-quotas) |
 | `TRUSTED_PROXY_HOPS` | API | 0 | Proxies in front of the API. Too high lets clients forge their address |
 | `CORS_ORIGINS` | API | None | Comma-separated. `*` is refused. Only these can sign in |
 | `LOG_LEVEL` | Both | `info` | |
@@ -134,9 +135,9 @@ A missing or wrong value stops the program at startup. The message names the var
 | `clean-up-identity` | 01:40 | Removes old sessions and links, and addresses that never finished registering |
 | `create-partitions` | 01:10 | Keeps monthly partitions three months ahead |
 | `purge-soft-deleted` | 02:30 | Removes rows deleted more than 30 days ago |
+| `apply-retention` | 03:10 | Removes audit entries past the plan's period and sign-in history after 12 months |
 
-Dropping expired partitions and purging whole organizations are not scheduled yet. The first needs a retention
-period for each plan (Milestone 5), the second needs file storage to be emptied first (Milestone 7).
+Purging whole organizations is not scheduled yet. File storage must be emptied first, which comes in Milestone 7.
 
 ## Adding a module
 
@@ -147,7 +148,8 @@ period for each plan (Milestone 5), the second needs file storage to be emptied 
 5. To react to one, write an `EventConsumer`, or an `ExternalConsumer` if it sends email or calls a service,
    and list it in `worker.module.ts`. A new consumer also receives
    matching events from the last day.
-6. Register the module in `api.module.ts`, then run `pnpm generate:openapi`.
+6. If a plan limits it, call `requireRoom` in the same transaction. See [limits](../tenancy/README.md#limits).
+7. Register the module in `api.module.ts`, then run `pnpm generate:openapi`.
 
 ## Common mistakes
 

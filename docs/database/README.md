@@ -1,6 +1,6 @@
 # Database design
 
-Milestone 2. PostgreSQL 18, 65 tables in three schemas, built by 12 SQL migrations.
+Milestone 2. PostgreSQL 18, 65 tables in three schemas, built by 13 SQL migrations.
 
 - [Table reference and ER diagrams](tables.md): every column, key, index and check, generated from the database
 - [Migrations](../../db/migrations) and [role setup](../../db/bootstrap/00_roles.sql)
@@ -111,7 +111,9 @@ awkward, while replacing a check is a routine migration.
 | Users | Erasure clears personal data and keeps the row, so history still refers to someone |
 | Memberships | Status becomes `removed`. Tasks still show who worked on them |
 | Labels, teams, dependencies and similar | Deleted at once |
-| Activity, audit log, login history | Whole months are dropped after the retention period |
+| Audit log | Entries are deleted after the period in the plan, and empty months are dropped |
+| Login history | Whole months are dropped after 12 months |
+| Task history | Kept as long as the task |
 
 A file's row blocks the purge of its task until the S3 object is confirmed deleted. Otherwise the file would
 be left in storage with nothing pointing to it.
@@ -197,6 +199,7 @@ Down migrations are for development. In production, fix problems with a new migr
 | `030_privileges.sql` | What each role must be refused |
 | `040_rules.sql` | The rules above |
 | `050_jobs.sql` | AI queue claiming, purging, partitions |
+| `060_limits.sql` | Plan limits, overrides, retention |
 | `100_concurrency.sh` | Races, and tenant leaks through PgBouncer, with a deliberate leak to prove detection |
 | `200_plans.sql` | Main queries use their indexes on a 100,000-task tenant |
 

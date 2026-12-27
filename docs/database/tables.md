@@ -1582,6 +1582,9 @@ Saved responses for retried POST requests. No response yet means the first attem
 | response_body | jsonb |  |  |  |
 | created_at | timestamptz |  | yes | `now()` |
 | expires_at | timestamptz |  | yes | `(now() + '24:00:00'::interval)` |
+| applied_at | timestamptz |  |  |  |
+
+Notes: `applied_at`: When the change was committed. Set without a response, it means the change went through but its answer was lost.
 
 Foreign keys:
 
@@ -1766,7 +1769,7 @@ Unique constraints and indexes:
 Checks:
 
 - `CHECK ((max_value >= 0))`
-- `CHECK ((metric = ANY (ARRAY['seats'::text, 'projects'::text, 'storage_bytes'::text, 'api_requests_per_minute'::text, 'ai_credits_per_month'::text])))`
+- `CHECK ((metric = ANY (ARRAY['seats'::text, 'projects'::text, 'storage_bytes'::text, 'api_requests_per_minute'::text, 'ai_credits_per_month'::text, 'audit_retention_days'::text])))`
 
 Removal: hard delete.
 
@@ -1793,6 +1796,7 @@ Unique constraints and indexes:
 Checks:
 
 - `CHECK ((max_value >= 0))`
+- `CHECK ((metric = ANY (ARRAY['seats'::text, 'projects'::text, 'storage_bytes'::text, 'api_requests_per_minute'::text, 'ai_credits_per_month'::text, 'audit_retention_days'::text])))`
 
 Removal: hard delete.
 

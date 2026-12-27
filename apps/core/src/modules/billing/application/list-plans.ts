@@ -37,6 +37,7 @@ export class ListPlans {
             storageBytes: limit('storage_bytes'),
             apiRequestsPerMinute: limit('api_requests_per_minute'),
             aiCreditsPerMonth: limit('ai_credits_per_month'),
+            auditRetentionDays: limit('audit_retention_days'),
           },
         };
       }),

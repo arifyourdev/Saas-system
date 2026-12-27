@@ -75,7 +75,10 @@ const apiSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
-  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  /** For each IP address. Generous, because a whole office can share one. */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(3000),
+  /** For each signed-in person. The limit of an organization comes from its plan. */
+  USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   CORS_ORIGINS: z
     .string()

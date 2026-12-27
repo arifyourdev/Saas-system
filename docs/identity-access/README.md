@@ -215,8 +215,7 @@ codes, the origin check, the member status check and the token audience. All fiv
 - Someone who knows your password can use up the attempts for your second step, which delays you too.
 - The API trusts the breached-password service to be right but not to be available: if it does not answer within
   1.5 seconds, the password is accepted.
-- Not here yet: creating organizations and inviting people (Milestone 6), limits by user and organization
-  (Milestone 5), changing an email address, and Super Admin support access.
+- Not here yet: creating organizations and inviting people (Milestone 6), changing an email address, and Super Admin support access.
 
 ## Checklist
 

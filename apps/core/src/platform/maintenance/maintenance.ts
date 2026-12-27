@@ -1,7 +1,7 @@
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 
 import type { SystemDb } from '../database/system-db.js';
 import type { OutboxRelay } from '../events/outbox-relay.js';
@@ -40,6 +40,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
       'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
       'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
       'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
+      'apply-retention': { schedule: '10 3 * * *', run: () => this.applyRetention() },
       ...Object.fromEntries(
         extra.map((task) => [task.name, { schedule: task.schedule, run: () => task.run() }]),
       ),
@@ -99,10 +100,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async createPartitions(): Promise<number> {
-    return await this.db.transaction(async (tx) => {
-      const { rows } = await sql<{ n: number }>`select app.ensure_month_partitions(3) as n`.execute(tx);
-      return rows[0]?.n ?? 0;
-    });
+    return await this.call(sql`app.ensure_month_partitions(3)`);
   }
 
   private async deleteOldEvents(): Promise<number> {
@@ -127,17 +125,30 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async purgeSoftDeleted(): Promise<number> {
+    return await this.untilZero(sql`app.purge_soft_deleted(${purgeBatch})`);
+  }
+
+  /** Audit entries by plan, then the months this emptied, then old sign-in history. */
+  private async applyRetention(): Promise<number> {
+    const entries = await this.untilZero(sql`app.delete_expired_audit_logs(${purgeBatch})`);
+    const months = await this.call(sql`app.drop_empty_audit_partitions()`);
+    return entries + months + (await this.call(sql`app.drop_old_login_events()`));
+  }
+
+  /** One transaction per batch keeps locks short. */
+  private async untilZero(batch: RawBuilder<unknown>): Promise<number> {
     let total = 0;
     for (;;) {
-      // One transaction per batch keeps locks short.
-      const count = await this.db.transaction(async (tx) => {
-        const { rows } = await sql<{ n: number }>`select app.purge_soft_deleted(${purgeBatch}) as n`.execute(
-          tx,
-        );
-        return rows[0]?.n ?? 0;
-      });
+      const count = await this.call(batch);
       total += count;
       if (count === 0) return total;
     }
+  }
+
+  private async call(fn: RawBuilder<unknown>): Promise<number> {
+    return await this.db.transaction(async (tx) => {
+      const { rows } = await sql<{ n: number }>`select ${fn} as n`.execute(tx);
+      return rows[0]?.n ?? 0;
+    });
   }
 }

@@ -6,6 +6,7 @@
 | 2. Database | Approved 2026-12-27: [design](database/README.md), [table reference](database/tables.md) |
 | 3. Backend structure | Approved 2026-12-27: [guide](backend/README.md) |
 | 4. Authentication and access | Approved 2026-12-27: [guide](identity-access/README.md) |
+| 5. Multi-tenant architecture | Awaiting approval: [guide](tenancy/README.md) |
 
 ## Read in this order
 
@@ -36,6 +37,8 @@
 | [0012](adr/0012-aws-runtime-and-edge.md) | ECS Fargate behind CloudFront and an ALB; where Nginx fits |
 | [0013](adr/0013-frontend.md) | Next.js, TanStack Query for server state, Zustand for UI state |
 | [0014](adr/0014-http-layer.md) | Fastify, with one Zod schema for each request and response |
+| [0015](adr/0015-idempotent-requests.md) | Retry keys saved in the same transaction as the change |
+| [0016](adr/0016-plan-limits-and-quotas.md) | Plan limits in PostgreSQL, request quotas in Redis |
 
 ## Evidence
 

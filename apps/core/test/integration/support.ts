@@ -67,6 +67,7 @@ export const baseEnv = {
   GITHUB_CLIENT_ID: 'github-client',
   GITHUB_CLIENT_SECRET: 'github-secret',
   RATE_LIMIT_PER_MINUTE: '100000',
+  USER_RATE_LIMIT_PER_MINUTE: '100000',
   // Each Browser below then has an address of its own.
   TRUSTED_PROXY_HOPS: '1',
   ...shared,
@@ -207,12 +208,22 @@ export interface Org {
   roles: Record<BuiltInRole, string>;
 }
 
+export async function setLimit(orgId: string, metric: string, max: number | null): Promise<void> {
+  await admin.query(
+    `INSERT INTO core.limit_overrides (org_id, metric, max_value, reason) VALUES ($1, $2, $3, 'test')
+     ON CONFLICT (org_id, metric) DO UPDATE SET max_value = excluded.max_value`,
+    [orgId, metric, max],
+  );
+}
+
 /** An organization with the built-in roles, set up by the same database function as a real one. */
 export async function createOrgWithRoles(): Promise<Org> {
   const id = await createOrg();
   await admin.query(
     `SELECT set_config('app.org_id', '${id}', true); SELECT app.provision_organization_roles()`,
   );
+  // Tests send more than the Free plan allows in a minute. Those about the limit set their own.
+  await setLimit(id, 'api_requests_per_minute', null);
   const { rows } = await admin.query<{ system_key: BuiltInRole; id: string }>(
     'SELECT system_key, id FROM core.roles WHERE org_id = $1',
     [id],

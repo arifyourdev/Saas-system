@@ -2,12 +2,16 @@ import { Module, type DynamicModule } from '@nestjs/common';
 
 import { AccessModule } from './modules/access/index.js';
 import { BillingModule } from './modules/billing/index.js';
+import { EntitlementsModule } from './modules/entitlements/index.js';
 import { IdentityModule } from './modules/identity/index.js';
+import { OrganizationsModule } from './modules/organizations/index.js';
 import { Cache } from './platform/cache/cache.js';
 import type { ApiConfig } from './platform/config/config.js';
 import { CoreDb } from './platform/database/core-db.js';
 import { HealthModule } from './platform/health/health.js';
 import { AccessGuard } from './platform/http/access.js';
+import { IdempotencyInterceptor } from './platform/http/idempotency.js';
+import { QuotaGuard, USER_REQUESTS_PER_MINUTE } from './platform/http/quota.js';
 import type { Logger } from './platform/logging/logger.js';
 import { PlatformModule } from './platform/platform.module.js';
 
@@ -23,8 +27,15 @@ export class ApiModule {
         IdentityModule.register(config),
         AccessModule,
         BillingModule,
+        EntitlementsModule,
+        OrganizationsModule,
       ],
-      providers: [AccessGuard],
+      providers: [
+        AccessGuard,
+        QuotaGuard,
+        IdempotencyInterceptor,
+        { provide: USER_REQUESTS_PER_MINUTE, useValue: config.USER_RATE_LIMIT_PER_MINUTE },
+      ],
     };
   }
 }
