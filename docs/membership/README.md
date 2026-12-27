@@ -103,7 +103,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | Invited | None | Held for 7 days | None | |
 | Suspended | Ends at once | Freed | Kept for their return | Kept |
-| Removed, or left | Ends at once | Freed | Deleted, and their open invitations revoked | Kept, address hidden |
+| Removed, or left | Ends at once | Freed | Deleted, their unfinished tasks unassigned, and their open invitations revoked | Kept, address hidden |
 | Invited back | New role only | Used | Start empty | Continues |
 | Organization closed | Ends for everyone at once | | Untouched for 30 days, then deleted for good | |
 
@@ -183,8 +183,6 @@ protection of owners, fresh proof, taking turns, and clearing cached permissions
 - Members see each other's email addresses. Hiding them from some roles would need a new permission.
 - One person can own 10 open organizations. The number is a starting value in the code.
 - Closing does not cancel a subscription yet; billing arrives in Milestone 9.
-- An organization with files is not purged until its files are gone from storage. Milestone 7 adds that step.
-- Tasks of someone removed stay assigned to them. Milestone 7 decides what happens, using the `member.removed` event.
 - There is still no endpoint for reading the audit log. It has no milestone yet; Milestone 8 would suit it.
 
 ## Checklist

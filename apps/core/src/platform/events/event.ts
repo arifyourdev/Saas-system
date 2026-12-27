@@ -19,22 +19,25 @@ export interface NewEvent {
   payload: Json;
 }
 
-/** Records an event in the same transaction as the change it describes, so neither exists without the other. */
-export async function appendEvent(tx: Tx | IdentityTx, event: NewEvent): Promise<void> {
+/** Records events in the same transaction as the change they describe, so neither exists without the other. */
+export async function appendEvent(tx: Tx | IdentityTx, ...events: NewEvent[]): Promise<void> {
+  if (events.length === 0) return;
   const traceContext: Record<string, string> = {};
   propagation.inject(context.active(), traceContext);
   // Every role may add to the outbox, but they search schemas in a different order, so name it in full.
   await (tx as unknown as Transaction<Pick<DB, 'outbox_events'>>)
     .withSchema('core')
     .insertInto('outbox_events')
-    .values({
-      type: event.type,
-      org_id: event.orgId,
-      aggregate_id: event.aggregateId,
-      aggregate_version: event.aggregateVersion ?? null,
-      payload: JSON.stringify(event.payload),
-      trace_context: JSON.stringify(traceContext),
-    })
+    .values(
+      events.map((event) => ({
+        type: event.type,
+        org_id: event.orgId,
+        aggregate_id: event.aggregateId,
+        aggregate_version: event.aggregateVersion ?? null,
+        payload: JSON.stringify(event.payload),
+        trace_context: JSON.stringify(traceContext),
+      })),
+    )
     .execute();
 }
 

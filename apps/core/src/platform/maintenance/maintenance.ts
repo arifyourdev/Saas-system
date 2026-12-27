@@ -39,6 +39,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
       'republish-unprocessed-events': { schedule: '* * * * *', run: () => relay.republishUnprocessed() },
       'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
       'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
+      'delete-files': { schedule: '40 * * * *', run: () => this.call(sql`app.request_file_deletions()`) },
       'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
       'purge-closed-organizations': { schedule: '50 2 * * *', run: () => this.purgeClosedOrganizations() },
       'apply-retention': { schedule: '10 3 * * *', run: () => this.applyRetention() },

@@ -41,7 +41,7 @@ A seat too many is a billing error, so it must be impossible. A few requests too
 
 ## 8. Scalability implications
 
-Counting costs grow with the seats or projects of one organization, thousands at most. Storage and AI credits change too often to count and use counter rows.
+Counting costs grow with the seats or projects of one organization, thousands at most. Storage is the sum of an organization's files, read from an index (changed in Milestone 7, because a counter would drift with every failed upload). AI credits change too often to count and use a counter row.
 
 ## 9. Security implications
 

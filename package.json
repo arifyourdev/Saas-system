@@ -10,7 +10,7 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean",
     "setup:env": "node scripts/create-env.mjs",
-    "dev:infra": "docker compose --env-file .env -f infra/compose/compose.yaml up -d --wait postgres pgbouncer redis-queue redis-cache mail && docker compose --env-file .env -f infra/compose/compose.yaml run --rm migrate",
+    "dev:infra": "docker compose --env-file .env -f infra/compose/compose.yaml up -d --wait postgres pgbouncer redis-queue redis-cache mail storage clamav && docker compose --env-file .env -f infra/compose/compose.yaml run --rm migrate && docker compose --env-file .env -f infra/compose/compose.yaml run --rm storage-setup",
     "dev:api": "pnpm --filter @saas/core dev:api",
     "dev:worker": "pnpm --filter @saas/core dev:worker",
     "check": "pnpm build && pnpm lint && pnpm boundaries && pnpm test",

@@ -9,7 +9,7 @@ import type { OrgAccess } from '../../../platform/http/access.js';
 import { CachedOrgAccess, readOrgAccess } from './org-access.js';
 import { readRole } from './role-queries.js';
 
-/** The one way to change who may do what: roles, members, invitations and teams. */
+/** The one way to change who may do what: roles, members, invitations, teams and project members. */
 @Injectable()
 export class AccessChanges {
   constructor(

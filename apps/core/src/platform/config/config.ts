@@ -50,6 +50,21 @@ const origin = z
   .url({ protocol: /^https?$/ })
   .refine((value) => URL.canParse(value) && new URL(value).origin === value, 'expected scheme and host only');
 
+const storage = {
+  STORAGE_REGION: z.string().min(1),
+  /** Left out on AWS. Set for anything else that speaks the S3 protocol. */
+  STORAGE_URL: origin.optional(),
+  /** Where browsers reach the storage, if not at STORAGE_URL. */
+  STORAGE_PUBLIC_URL: origin.optional(),
+  /** Left out on AWS, where the server has a role of its own. */
+  STORAGE_ACCESS_KEY_ID: z.string().optional(),
+  STORAGE_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Files wait here until they are scanned. */
+  STORAGE_UPLOADS_BUCKET: z.string().min(3),
+  STORAGE_FILES_BUCKET: z.string().min(3),
+};
+export type StorageConfig = z.infer<z.ZodObject<typeof storage>>;
+
 const shared = {
   NODE_ENV: z.enum(['development', 'test', 'production']),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
@@ -61,41 +76,59 @@ const shared = {
   WEB_URL: origin,
   /** Connections to PgBouncer held by one process. PgBouncer decides how many reach PostgreSQL. */
   DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  ...storage,
 };
 
-const apiSchema = z.object({
-  ...shared,
-  PORT: port.default(3000),
-  REDIS_CACHE_URL: redisUrl,
-  /** Signs access tokens. Only the API holds these; other services verify with the public keys. */
-  AUTH_SIGNING_KEYS: signingKeys,
-  /** Public address of this API, used as the token issuer and for OAuth callbacks. */
-  API_URL: origin,
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GITHUB_CLIENT_ID: z.string().optional(),
-  GITHUB_CLIENT_SECRET: z.string().optional(),
-  /** For each IP address. Generous, because a whole office can share one. */
-  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(3000),
-  /** For each signed-in person. The limit of an organization comes from its plan. */
-  USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
-  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-  CORS_ORIGINS: z
-    .string()
-    .default('')
-    .transform((list) => list.split(',').filter(Boolean))
-    // A wildcard here would let any website call the API as a signed-in user.
-    .pipe(z.array(origin)),
-});
+function checkStorage(config: StorageConfig, context: z.RefinementCtx): void {
+  // A half-set pair would silently fall back to other credentials.
+  if (!config.STORAGE_ACCESS_KEY_ID !== !config.STORAGE_SECRET_ACCESS_KEY) {
+    context.addIssue({ code: 'custom', path: ['STORAGE_SECRET_ACCESS_KEY'], message: 'set both or neither' });
+  }
+  // One bucket for both would let people download files that nobody has scanned.
+  if (config.STORAGE_UPLOADS_BUCKET === config.STORAGE_FILES_BUCKET) {
+    context.addIssue({ code: 'custom', path: ['STORAGE_FILES_BUCKET'], message: 'must differ' });
+  }
+}
 
-const workerSchema = z.object({
-  ...shared,
-  WORKER_PORT: port.default(3001),
-  DATABASE_URL_SYSTEM: postgresUrl,
-  REDIS_QUEUE_URL: redisUrl,
-  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
-  MAIL_FROM: z.string().min(3),
-});
+const apiSchema = z
+  .object({
+    ...shared,
+    PORT: port.default(3000),
+    REDIS_CACHE_URL: redisUrl,
+    /** Signs access tokens. Only the API holds these; other services verify with the public keys. */
+    AUTH_SIGNING_KEYS: signingKeys,
+    /** Public address of this API, used as the token issuer and for OAuth callbacks. */
+    API_URL: origin,
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GITHUB_CLIENT_ID: z.string().optional(),
+    GITHUB_CLIENT_SECRET: z.string().optional(),
+    /** For each IP address. Generous, because a whole office can share one. */
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(3000),
+    /** For each signed-in person. The limit of an organization comes from its plan. */
+    USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((list) => list.split(',').filter(Boolean))
+      // A wildcard here would let any website call the API as a signed-in user.
+      .pipe(z.array(origin)),
+  })
+  .superRefine(checkStorage);
+
+const workerSchema = z
+  .object({
+    ...shared,
+    WORKER_PORT: port.default(3001),
+    DATABASE_URL_SYSTEM: postgresUrl,
+    REDIS_QUEUE_URL: redisUrl,
+    SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+    MAIL_FROM: z.string().min(3),
+    /** ClamAV, such as tcp://clamav:3310. */
+    SCANNER_URL: z.url({ protocol: /^tcp$/ }),
+  })
+  .superRefine(checkStorage);
 
 export type ApiConfig = z.infer<typeof apiSchema>;
 export type WorkerConfig = z.infer<typeof workerSchema>;

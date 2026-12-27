@@ -22,6 +22,9 @@ const config = loadApiConfig({
   APP_SECRET_KEYS: `unused:${randomBytes(32).toString('base64')}`,
   AUTH_SIGNING_KEYS: `unused:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`,
   REDIS_CACHE_URL: 'redis://127.0.0.1:1',
+  STORAGE_REGION: 'unused',
+  STORAGE_UPLOADS_BUCKET: 'unused-uploads',
+  STORAGE_FILES_BUCKET: 'unused-files',
 });
 const logger = createLogger('openapi', config.LOG_LEVEL);
 const redis = connectRedis(config.REDIS_CACHE_URL, logger);

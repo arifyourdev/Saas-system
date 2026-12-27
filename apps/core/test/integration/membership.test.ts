@@ -11,6 +11,7 @@ import {
   Browser,
   count,
   createOrgWithRoles,
+  everyPage,
   linkToken,
   mails,
   mailTo,
@@ -52,20 +53,6 @@ const actions = async (targetId: string) =>
       [targetId],
     )
   ).rows.map((row) => row.action);
-/** Follows nextCursor to the end, two at a time. */
-const everyPage = async <T>(b: Browser, url: string): Promise<T[]> => {
-  const found: T[] = [];
-  let cursor: string | null = '';
-  while (cursor !== null) {
-    const next = cursor && `&cursor=${cursor}`;
-    const { status, body } = await b.get(`${url}${url.includes('?') ? '&' : '?'}limit=2${next}`);
-    expect(status).toBe(200);
-    found.push(...(body.data as T[]));
-    cursor = body.nextCursor;
-  }
-  return found;
-};
-
 describe('creating an organization', () => {
   test('makes the caller its owner, ready to use', async () => {
     const { b, userId } = await signedIn(app);

@@ -57,6 +57,13 @@ export const baseEnv = {
   REDIS_QUEUE_URL: urls.queue,
   SMTP_URL: urls.smtp,
   MAIL_FROM: 'SaaS <no-reply@saas.example>',
+  STORAGE_REGION: 'us-east-1',
+  STORAGE_URL: urls.storage,
+  STORAGE_ACCESS_KEY_ID: 'local-files',
+  STORAGE_SECRET_ACCESS_KEY: 'local-files',
+  STORAGE_UPLOADS_BUCKET: 'saas-uploads',
+  STORAGE_FILES_BUCKET: 'saas-files',
+  SCANNER_URL: urls.scanner,
   API_URL: 'http://api.example',
   WEB_URL: webUrl,
   CORS_ORIGINS: webUrl,
@@ -263,3 +270,33 @@ export async function addMember(
   ]);
   return person;
 }
+
+/** Gives someone a role in a project, straight in the database. */
+export async function joinProject(
+  org: Org,
+  projectId: string,
+  userId: string,
+  role: BuiltInRole,
+): Promise<void> {
+  await admin.query(
+    `INSERT INTO core.project_members (org_id, project_id, user_id, role_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (org_id, project_id, user_id) DO UPDATE SET role_id = excluded.role_id`,
+    [org.id, projectId, userId, org.roles[role]],
+  );
+}
+
+/** Follows nextCursor to the end, two at a time. */
+export async function everyPage<T>(b: Browser, url: string): Promise<T[]> {
+  const found: T[] = [];
+  let cursor: string | null = '';
+  while (cursor !== null) {
+    const next = cursor && `&cursor=${cursor}`;
+    const { status, body } = await b.get(`${url}${url.includes('?') ? '&' : '?'}limit=2${next}`);
+    if (status !== 200) throw new Error(`${url} answered ${status}`);
+    found.push(...(body.data as T[]));
+    cursor = body.nextCursor as string | null;
+  }
+  return found;
+}
+
+export const ifMatch = (version: number): Record<string, string> => ({ 'if-match': `"${version}"` });

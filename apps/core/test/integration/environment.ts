@@ -21,6 +21,8 @@ const urls = {
   cache: 'redis://127.0.0.1:63801',
   smtp: 'smtp://127.0.0.1:1026',
   mailbox: 'http://127.0.0.1:8026',
+  storage: 'http://127.0.0.1:8334',
+  scanner: 'tcp://127.0.0.1:3311',
 };
 
 /** Shared by every test file, because the worker of one may send the emails of another. */
@@ -37,12 +39,15 @@ declare module 'vitest' {
 }
 
 /**
- * Starts real PostgreSQL, PgBouncer and Redis in memory. Set KEEP_TEST_ENV=1 to leave them running, which
+ * Starts real PostgreSQL, PgBouncer, Redis, S3-compatible storage and ClamAV, in memory. Set KEEP_TEST_ENV=1 to leave them running, which
  * makes the next run start in about a second.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  await compose('up', '-d', '--wait', 'postgres', 'pgbouncer', 'redis-queue', 'redis-cache', 'mail');
-  await compose('run', '--rm', 'migrate');
+  await compose(
+    ...['up', '-d', '--wait', 'postgres', 'pgbouncer', 'redis-queue', 'redis-cache', 'mail'],
+    ...['storage', 'clamav'],
+  );
+  await Promise.all([compose('run', '--rm', 'migrate'), compose('run', '--rm', 'storage-setup')]);
   project.provide('keys', keys);
   project.provide('urls', urls);
   return async () => {

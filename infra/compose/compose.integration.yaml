@@ -18,3 +18,12 @@ services:
     ports: !override ['127.0.0.1:1026:1025', '127.0.0.1:8026:8025']
   redis-cache:
     ports: !override ['127.0.0.1:63801:6379']
+  storage:
+    volumes: !reset []
+    tmpfs: ['/data:size=512m']
+    ports: !override ['127.0.0.1:8334:8333']
+  clamav:
+    # The signatures inside the image know the test virus, so nothing has to be downloaded.
+    environment: { CLAMAV_NO_FRESHCLAMD: 'true' }
+    volumes: !reset []
+    ports: !override ['127.0.0.1:3311:3310']

@@ -21,6 +21,8 @@ FROM hot, (VALUES
   (5, 'History of a task', 'task_id_occurred_at',
    'SELECT occurred_at, action FROM core.task_activity WHERE task_id = :task ORDER BY occurred_at DESC LIMIT 50'),
   (6, 'Permissions of a member', 'role_permissions_pkey',
-   'SELECT permission_key FROM core.role_permissions WHERE role_id = :role')
+   'SELECT permission_key FROM core.role_permissions WHERE role_id = :role'),
+  (7, 'Everything assigned to someone', 'tasks_assigned_idx',
+   'SELECT id, number, title FROM core.tasks WHERE assignee_user_id = :usr AND deleted_at IS NULL ORDER BY id DESC LIMIT 50')
 ) q (n, name, index_name, sql);
 GRANT SELECT ON hot, key_queries TO app_core;

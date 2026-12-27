@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './collaboration.js';
 export * from './invitations.js';
 export * from './members.js';
 export * from './organizations.js';
@@ -6,5 +7,7 @@ export * from './pagination.js';
 export * from './permissions.js';
 export * from './plans.js';
 export * from './problem.js';
+export * from './projects.js';
 export * from './roles.js';
+export * from './tasks.js';
 export * from './teams.js';

@@ -37,7 +37,7 @@ Each has a proposed resolution. Approving Milestone 1 accepts these.
 | C7 | Super Admin sits beside tenant roles, but tenants must be isolated | Super Admin is a platform role, not a tenant role. It cannot read tenant content without a time-limited, audited access grant |
 | C8 | "User activity" and "team productivity" can become surveillance | Team aggregates by default. Individual figures are visible to that person and to holders of a specific permission. Organizations can switch them off |
 | C9 | Testing and CI are Milestones 12 and 13 | Tests ship with every milestone and CI starts in Milestone 3. Milestones 12 and 13 cover load testing, hardening and deployment ([delivery plan](06-delivery-plan.md)) |
-| C10 | "Usage-based limits" has no units | Limits on seats, projects, storage, API requests per minute and AI credits. Seats and projects are blocked at the limit; storage and AI warn at 80% |
+| C10 | "Usage-based limits" has no units | Limits on seats, projects, storage, API requests per minute and AI credits. Seats, projects, storage and AI are blocked at the limit; storage and AI also warn at 80% |
 
 ## 1.4 Assumptions
 

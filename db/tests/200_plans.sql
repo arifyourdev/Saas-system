@@ -14,5 +14,5 @@ BEGIN; SET LOCAL ROLE app_core;
 SELECT set_config('app.org_id', org::text, true), set_config('app.user_id', usr::text, true) FROM hot \g /dev/null
 SELECT test.ok(test.plan(sql) ~ index_name AND test.plan(sql) !~ 'Seq Scan on tasks', name || ' uses ' || index_name) FROM key_queries ORDER BY n;
 -- Reading in index order is what keeps lists fast as they grow. A Sort means the index no longer matches.
-SELECT test.ok(test.plan(sql) !~ 'Sort', name || ' needs no sort') FROM key_queries WHERE n <= 4 ORDER BY n;
+SELECT test.ok(test.plan(sql) !~ 'Sort', name || ' needs no sort') FROM key_queries WHERE n <= 4 OR n = 7 ORDER BY n;
 ROLLBACK;

@@ -153,7 +153,6 @@ describe('plan limits', () => {
     await invite('-1 day');
     await admin.query(
       `INSERT INTO core.usage_counters (org_id, metric, period_start, used) VALUES
-       ($1, 'storage_bytes', '-infinity', 5000000000),
        ($1, 'ai_credits_per_month', date_trunc('month', now() AT TIME ZONE 'UTC'), 7),
        ($1, 'ai_credits_per_month', date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 month', 900)`,
       [org.id],
@@ -168,7 +167,7 @@ describe('plan limits', () => {
         aiCreditsPerMonth: 2000,
         auditRetentionDays: 365,
       },
-      used: { seats: 3, projects: 1, storageBytes: 5_000_000_000, aiCreditsPerMonth: 7 },
+      used: { seats: 3, projects: 1, storageBytes: 0, aiCreditsPerMonth: 7 },
     });
   });
 });

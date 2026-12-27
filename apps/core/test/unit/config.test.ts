@@ -16,6 +16,9 @@ const valid = {
   WEB_URL: 'https://app.example',
   APP_SECRET_KEYS: `k1:${randomBytes(32).toString('base64')}`,
   AUTH_SIGNING_KEYS: `k1:${signing}`,
+  STORAGE_REGION: 'eu-central-1',
+  STORAGE_UPLOADS_BUCKET: 'uploads',
+  STORAGE_FILES_BUCKET: 'files',
 };
 
 test('applies defaults, and reads an empty value as not set', () => {
@@ -48,4 +51,9 @@ test.each([
   const load = () => loadApiConfig({ ...valid, [variable]: value });
   expect(load).toThrow(variable);
   expect(load).not.toThrow(value);
+});
+
+test('refuses half a storage key, and one bucket for scanned and unscanned files', () => {
+  expect(() => loadApiConfig({ ...valid, STORAGE_ACCESS_KEY_ID: 'id' })).toThrow(/STORAGE_SECRET_ACCESS_KEY/);
+  expect(() => loadApiConfig({ ...valid, STORAGE_FILES_BUCKET: 'uploads' })).toThrow(/STORAGE_FILES_BUCKET/);
 });

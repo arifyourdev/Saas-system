@@ -15,7 +15,7 @@ const MAINTENANCE_TASKS = Symbol('MAINTENANCE_TASKS');
 
 export interface WorkerParts {
   /** Modules that provide the classes below. */
-  modules: DynamicModule[];
+  modules: (DynamicModule | Type)[];
   consumers: Type<AnyConsumer>[];
   tasks: Type<MaintenanceTask>[];
 }

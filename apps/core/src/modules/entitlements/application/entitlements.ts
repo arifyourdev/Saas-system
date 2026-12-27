@@ -26,6 +26,15 @@ const counted = {
        and accepted_at is null and revoked_at is null and expires_at > now()))`,
   projects: sql<string>`(
     select count(*) from core.projects where org_id = app.current_org_id() and deleted_at is null)`,
+  // Until a file is gone from storage, including uploads that were announced and have not arrived.
+  storage_bytes: sql<string>`(
+    select coalesce(sum(size_bytes), 0) from core.attachments
+    where org_id = app.current_org_id() and object_purged_at is null)`,
+};
+const nouns: Record<keyof typeof counted, string> = {
+  seats: 'seats',
+  projects: 'projects',
+  storage_bytes: 'bytes of files',
 };
 
 /** What an organization may use, and how much of it is used. */
@@ -37,18 +46,21 @@ export class Entitlements implements OrgQuota {
   ) {}
 
   /**
-   * Makes sure there is room for more seats or projects. Call it in the transaction that adds them. Requests
+   * Makes sure there is room for more seats, projects or files. Call it in the transaction that adds them. Requests
    * for the same limit take turns until that transaction ends, so two at once cannot both take the last place.
    * An organization already over its limit, after a downgrade, keeps everything but cannot add more.
    */
   async requireRoom(tx: TenantTx, orgId: string, metric: keyof typeof counted, adding = 1): Promise<void> {
     await sql`select pg_advisory_xact_lock(hashtextextended(${`limit:${metric}:${orgId}`}, 0))`.execute(tx);
     const { limits, planKey } = await readLimits(tx, orgId);
-    const max = limits[metric];
+    const max = limits[metrics[metric]];
     if (max === null) return;
     const { rows } = await sql<{ used: string }>`select ${counted[metric]} as used`.execute(tx);
     if (Number(rows[0]?.used) + adding > max) {
-      throw new AppError('limit_reached', `The ${planKey} plan of this organization allows ${max} ${metric}`);
+      throw new AppError(
+        'limit_reached',
+        `The ${planKey} plan of this organization allows ${max} ${nouns[metric]}`,
+      );
     }
   }
 
@@ -60,31 +72,25 @@ export class Entitlements implements OrgQuota {
         .select(['key', 'name'])
         .where('key', '=', planKey)
         .executeTakeFirstOrThrow();
-      const { rows } = await sql<{ seats: string; projects: string }>`
-        select ${counted.seats} as seats, ${counted.projects} as projects`.execute(tx);
-      const counters = await tx
+      const { rows } = await sql<{ seats: string; projects: string; bytes: string }>`
+        select ${counted.seats} as seats, ${counted.projects} as projects, ${counted.storage_bytes} as bytes`.execute(
+        tx,
+      );
+      const credits = await tx
         .selectFrom('usage_counters')
-        .select(['metric', 'used'])
+        .select('used')
         .where('org_id', '=', access.orgId)
-        .where((eb) =>
-          eb.or([
-            eb('metric', '=', 'storage_bytes'),
-            eb.and([
-              eb('metric', '=', 'ai_credits_per_month'),
-              eb('period_start', '=', sql<Date>`date_trunc('month', now() at time zone 'UTC')::date`),
-            ]),
-          ]),
-        )
-        .execute();
-      const counter = (metric: string) => Number(counters.find((row) => row.metric === metric)?.used ?? 0);
+        .where('metric', '=', 'ai_credits_per_month')
+        .where('period_start', '=', sql<Date>`date_trunc('month', now() at time zone 'UTC')::date`)
+        .executeTakeFirst();
       return {
         plan,
         limits,
         used: {
           seats: Number(rows[0]?.seats),
           projects: Number(rows[0]?.projects),
-          storageBytes: counter('storage_bytes'),
-          aiCreditsPerMonth: counter('ai_credits_per_month'),
+          storageBytes: Number(rows[0]?.bytes),
+          aiCreditsPerMonth: Number(credits?.used ?? 0),
         },
       };
     });

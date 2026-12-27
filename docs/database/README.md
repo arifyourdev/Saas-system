@@ -119,7 +119,8 @@ awkward, while replacing a check is a routine migration.
 A file's row blocks the purge of its task until the S3 object is confirmed deleted. Otherwise the file would
 be left in storage with nothing pointing to it.
 
-Queries must still filter on `deleted_at IS NULL`. The repositories in Milestone 7 will do so in one place.
+Queries must still filter on `deleted_at IS NULL`. For tasks, `selectTasks` does so in one place. Tasks of a deleted
+project have no mark of their own; they are out of reach because the project is.
 
 ## Indexes and measured plans
 

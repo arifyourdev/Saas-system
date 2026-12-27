@@ -70,10 +70,10 @@ An organization's limits are those of its plan, with negotiated overrides on top
 
 | Limit | At the maximum |
 |---|---|
-| Seats, projects | Adding is refused with `limit_reached`. Open invitations count as seats |
+| Seats, projects, storage | Adding is refused with `limit_reached`. Open invitations count as seats, announced uploads as storage |
 | Requests per minute | `429` with `Retry-After` |
 | Audit history | Older entries are deleted at night |
-| Storage, AI credits | Shown now, enforced in Milestones 7 and 10 |
+| AI credits | Shown now, enforced in Milestone 10 |
 
 After a downgrade nothing is deleted or hidden. The organization keeps what it has and cannot add more.
 

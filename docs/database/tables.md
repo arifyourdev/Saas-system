@@ -1131,6 +1131,7 @@ Unique constraints and indexes:
 - primary key `btree (org_id, id)`
 - unique `btree (org_id, project_id, id, is_subtask)`
 - unique `btree (org_id, project_id, number)`
+- `btree (org_id, assignee_user_id, id) WHERE (deleted_at IS NULL)`
 - `btree (org_id, assignee_user_id, due_date, id) WHERE ((deleted_at IS NULL) AND (completed_at IS NULL))`
 - `btree (org_id, project_id, status_id, rank, id)`
 - `btree (org_id, due_date, id) WHERE ((deleted_at IS NULL) AND (completed_at IS NULL) AND (due_date IS NOT NULL))`
@@ -1373,6 +1374,8 @@ Files stored in S3. Downloadable only once scan_status is clean.
 | deleted_at | timestamptz |  |  |  |
 | object_purged_at | timestamptz |  |  |  |
 
+Notes: `object_purged_at`: When the file itself was deleted from storage. The row can only be deleted after this.
+
 Foreign keys:
 
 - `(org_id, task_id, comment_id) REFERENCES core.comments(org_id, task_id, id) ON DELETE SET NULL (comment_id)`
@@ -1384,7 +1387,9 @@ Unique constraints and indexes:
 - primary key `btree (org_id, id)`
 - unique `btree (storage_key)`
 - `btree (deleted_at) WHERE (deleted_at IS NOT NULL)`
+- `btree (org_id) INCLUDE (size_bytes) WHERE (object_purged_at IS NULL)`
 - `btree (org_id, task_id, comment_id)`
+- `btree (created_at) WHERE ((object_purged_at IS NULL) AND (scan_status <> 'clean'::text))`
 
 Checks:
 
@@ -1955,7 +1960,7 @@ Removal: hard delete.
 
 ### core.usage_counters
 
-Usage against limits. Running totals such as storage use the period -infinity. AI credits are reserved, then settled.
+Usage against limits that cannot be counted from other rows. AI credits are reserved, then settled.
 
 | Column | Type | Key | Required | Default |
 |---|---|---|---|---|

@@ -36,7 +36,7 @@ INSERT INTO tasks (org_id, project_id, number, title, description, status_id, pr
     (ARRAY['Fix', 'Design', 'Review', 'Test', 'Document'])[g % 5 + 1] || ' ' ||
     (ARRAY['login', 'invoice', 'dashboard', 'export', 'search', 'webhook', 'profile'])[g % 7 + 1] || ' ' || left(md5(g::text), 8)
       || CASE WHEN g % 2000 = 0 THEN ' kraken' ELSE '' END,
-    repeat('Details about this piece of work. ', 5), s.status_id, g % 5, m.user_id, lpad(g::text, 9, '0'),
+    repeat('Details about this piece of work. ', 5), s.status_id, g % 5, m.user_id, lpad(g::text, 9, '0') || '5',
     current_date + (g % 120) - 60, CASE WHEN s.pos = 3 THEN now() - make_interval(hours => g % 2000) END, m.user_id,
     now() - make_interval(hours => 2000 + g % 5000), now() - make_interval(mins => g % 100000)
   FROM o CROSS JOIN LATERAL generate_series(0, o.tasks - 1) g

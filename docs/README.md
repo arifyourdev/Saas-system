@@ -8,6 +8,7 @@
 | 4. Authentication and access | Approved 2026-12-27: [guide](identity-access/README.md) |
 | 5. Multi-tenant architecture | Approved 2026-12-27: [guide](tenancy/README.md) |
 | 6. Organizations, members and teams | Approved 2026-12-27: [guide](membership/README.md) |
+| 7. Projects, tasks and files | Approved 2026-12-27: [guide](projects/README.md) |
 
 ## Read in this order
 
@@ -40,6 +41,7 @@
 | [0014](adr/0014-http-layer.md) | Fastify, with one Zod schema for each request and response |
 | [0015](adr/0015-idempotent-requests.md) | Retry keys saved in the same transaction as the change |
 | [0016](adr/0016-plan-limits-and-quotas.md) | Plan limits in PostgreSQL, request quotas in Redis |
+| [0017](adr/0017-file-storage-and-scanning.md) | Files go straight to S3 and are scanned before anyone can download them |
 
 ## Evidence
 

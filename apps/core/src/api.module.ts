@@ -2,9 +2,12 @@ import { Module, type DynamicModule } from '@nestjs/common';
 
 import { AccessModule } from './modules/access/index.js';
 import { BillingModule } from './modules/billing/index.js';
+import { CollaborationModule } from './modules/collaboration/index.js';
 import { EntitlementsModule } from './modules/entitlements/index.js';
 import { IdentityModule } from './modules/identity/index.js';
 import { OrganizationsModule } from './modules/organizations/index.js';
+import { ProjectsModule } from './modules/projects/index.js';
+import { TasksModule } from './modules/tasks/index.js';
 import { Cache } from './platform/cache/cache.js';
 import type { ApiConfig } from './platform/config/config.js';
 import { CoreDb } from './platform/database/core-db.js';
@@ -29,6 +32,9 @@ export class ApiModule {
         BillingModule,
         EntitlementsModule,
         OrganizationsModule.register(config),
+        ProjectsModule,
+        TasksModule,
+        CollaborationModule.register(config),
       ],
       providers: [
         AccessGuard,

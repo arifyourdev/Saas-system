@@ -4,12 +4,13 @@ import {
   type Permission,
   type ProjectPermission,
 } from '@saas/contracts';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 import type { TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
+import { readOrgAccess } from './org-access.js';
 
 /**
  * What someone may do in one project: everything granted by their own project role, by their teams' roles and
@@ -21,14 +22,31 @@ export async function readProjectPermissions(
   access: OrgAccess,
   projectId: string,
 ): Promise<ReadonlySet<ProjectPermission>> {
-  const project = await tx
+  const project = await findProject(tx, access.orgId, projectId);
+  return project ? await permissionsIn(tx, access, project) : new Set();
+}
+
+interface FoundProject {
+  id: string;
+  visibility: string;
+  archived_at: Date | null;
+}
+
+const findProject = (tx: TenantTx, orgId: string, projectId: string): Promise<FoundProject | undefined> =>
+  tx
     .selectFrom('projects')
-    .select('visibility')
-    .where('org_id', '=', access.orgId)
+    .select(['id', 'visibility', 'archived_at'])
+    .where('org_id', '=', orgId)
     .where('id', '=', projectId)
     .where('deleted_at', 'is', null)
     .executeTakeFirst();
-  if (!project) return new Set();
+
+async function permissionsIn(
+  tx: TenantTx,
+  access: OrgAccess,
+  project: FoundProject,
+): Promise<ReadonlySet<ProjectPermission>> {
+  const projectId = project.id;
   if (access.permissions.has('project.manage_all')) return new Set(projectPermissions);
 
   const { rows } = await sql<{ permission_key: string }>`
@@ -75,14 +93,74 @@ export async function readTeamPermissions(
   return z.array(permissionSchema).parse(rows.map((row) => row.permission_key));
 }
 
-/** The one check for anything inside a project. Hidden projects answer 404, visible ones without the right 403. */
+/** For `core.projects as p`. Agrees with readProjectPermissions, but for a whole list at once. */
+export function visibleProject(access: OrgAccess): RawBuilder<boolean> {
+  if (access.permissions.has('project.manage_all')) return sql<boolean>`true`;
+  const open = access.permissions.has('project.read_open') ? sql`p.visibility = 'org'` : sql`false`;
+  return sql<boolean>`(${open} or exists (
+    select 1 from core.role_permissions rp
+    where rp.org_id = p.org_id and rp.permission_key = 'project.read' and rp.role_id in (${rolesIn(access)})))`;
+}
+
+/** For `core.projects as p`: whether they belong to it, themselves or through a team. */
+export const belongsToProject = (access: OrgAccess): RawBuilder<boolean> =>
+  sql<boolean>`exists (${rolesIn(access)})`;
+
+const rolesIn = ({ userId }: OrgAccess) => sql`
+  select pm.role_id from core.project_members pm
+  where pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}
+  union all
+  select pt.role_id from core.project_teams pt
+  join core.team_members tm on tm.org_id = pt.org_id and tm.team_id = pt.team_id
+  where pt.org_id = p.org_id and pt.project_id = p.id and tm.user_id = ${userId}`;
+
+export async function readVisibleProjectIds(tx: TenantTx, access: OrgAccess): Promise<string[]> {
+  const rows = await tx
+    .selectFrom('projects as p')
+    .select('p.id')
+    .where('p.org_id', '=', access.orgId)
+    .where('p.deleted_at', 'is', null)
+    .where(visibleProject(access))
+    .execute();
+  return rows.map((row) => row.id);
+}
+
+/** Whether someone else could open this project. Asked before giving them work in it. */
+export async function canOpenProject(
+  tx: TenantTx,
+  orgId: string,
+  userId: string,
+  projectId: string,
+): Promise<boolean> {
+  const access = await readOrgAccess(tx, orgId, userId);
+  return access !== null && (await readProjectPermissions(tx, access, projectId)).size > 0;
+}
+
+/** What still works in an archived project. Everything else would change its work. */
+const whileArchived: readonly ProjectPermission[] = [
+  'project.read',
+  'project.update',
+  'project.delete',
+  'project.manage_members',
+  'report.read',
+];
+
+/**
+ * The one check for anything inside a project. Hidden projects answer 404, visible ones without the right 403.
+ * Returns everything they may do there.
+ */
 export async function requireInProject(
   tx: TenantTx,
   access: OrgAccess,
   projectId: string,
   permission: ProjectPermission,
-): Promise<void> {
-  const permissions = await readProjectPermissions(tx, access, projectId);
-  if (permissions.size === 0) throw new AppError('not_found');
+): Promise<ReadonlySet<ProjectPermission>> {
+  const project = await findProject(tx, access.orgId, projectId);
+  const permissions = project && (await permissionsIn(tx, access, project));
+  if (!permissions || permissions.size === 0) throw new AppError('not_found');
   if (!permissions.has(permission)) throw new AppError('forbidden');
+  if (project.archived_at && !whileArchived.includes(permission)) {
+    throw new AppError('rule_violated', 'This project is archived. Restore it to make changes');
+  }
+  return permissions;
 }

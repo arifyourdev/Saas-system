@@ -69,6 +69,20 @@ export function isConstraint(error: unknown, name: string): boolean {
   return error instanceof Error && (error as { constraint?: unknown }).constraint === name;
 }
 
+/** Turns refusals by named database rules into an answer that says what is wrong. */
+export async function explaining<T>(
+  rules: Record<string, readonly [ProblemCode, detail: string]>,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    const name = error instanceof Error ? (error as { constraint?: unknown }).constraint : undefined;
+    const rule = typeof name === 'string' ? rules[name] : undefined;
+    throw rule ? new AppError(...rule) : error;
+  }
+}
+
 export function toProblem(error: unknown, requestId: string): Problem {
   const code = classify(error);
   const [status, title] = problems[code];

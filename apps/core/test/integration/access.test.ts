@@ -34,7 +34,7 @@ let stranger: { b: Browser; userId: string };
 beforeAll(async () => {
   app = await startApi();
   [org, other] = await Promise.all([createOrgWithRoles(), createOrgWithRoles()]);
-  await setLimit(org.id, 'seats', null);
+  await Promise.all([setLimit(org.id, 'seats', null), setLimit(org.id, 'projects', null)]);
   const members = await Promise.all(
     orgRoles.map(async (role) => [role, await addMember(app, org, role)] as const),
   );
@@ -125,6 +125,72 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
   { route: 'GET /v1/orgs/{orgId}/teams/{teamId}/members', allowed: all },
   { route: 'PUT /v1/orgs/{orgId}/teams/{teamId}/members/{userId}', allowed: managers, body: () => ({}) },
   { route: 'DELETE /v1/orgs/{orgId}/teams/{teamId}/members/{userId}', allowed: managers },
+  // Everything inside a project answers 404 here, as these IDs are invented. projects.test.ts has the real matrix.
+  ...[
+    'GET /v1/orgs/{orgId}/projects',
+    'GET /v1/orgs/{orgId}/projects/{projectId}',
+    'DELETE /v1/orgs/{orgId}/projects/{projectId}',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/members',
+    'DELETE /v1/orgs/{orgId}/projects/{projectId}/members/{userId}',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/teams',
+    'DELETE /v1/orgs/{orgId}/projects/{projectId}/teams/{teamId}',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/milestones',
+    'DELETE /v1/orgs/{orgId}/projects/{projectId}/milestones/{milestoneId}',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/statuses',
+    'DELETE /v1/orgs/{orgId}/projects/{projectId}/statuses/{statusId}',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/board',
+    'GET /v1/orgs/{orgId}/labels',
+    'GET /v1/orgs/{orgId}/tasks',
+    'GET /v1/orgs/{orgId}/tasks/{taskId}',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}',
+    'GET /v1/orgs/{orgId}/tasks/{taskId}/activity',
+    'PUT /v1/orgs/{orgId}/tasks/{taskId}/labels/{labelId}',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}/labels/{labelId}',
+    'PUT /v1/orgs/{orgId}/tasks/{taskId}/blockers/{blockerId}',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}/blockers/{blockerId}',
+    'PUT /v1/orgs/{orgId}/tasks/{taskId}/watch',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}/watch',
+    'GET /v1/orgs/{orgId}/tasks/{taskId}/comments',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}/comments/{commentId}',
+    'GET /v1/orgs/{orgId}/tasks/{taskId}/attachments',
+    'POST /v1/orgs/{orgId}/tasks/{taskId}/attachments/{attachmentId}/complete',
+    'GET /v1/orgs/{orgId}/tasks/{taskId}/attachments/{attachmentId}/download',
+    'DELETE /v1/orgs/{orgId}/tasks/{taskId}/attachments/{attachmentId}',
+  ].map((route) => ({ route, allowed: all })),
+  ...(
+    [
+      ['PATCH /v1/orgs/{orgId}/projects/{projectId}', { name: 'P' }],
+      ['PUT /v1/orgs/{orgId}/projects/{projectId}/members/{userId}', { roleId: randomUUID() }],
+      ['PUT /v1/orgs/{orgId}/projects/{projectId}/teams/{teamId}', { roleId: randomUUID() }],
+      ['POST /v1/orgs/{orgId}/projects/{projectId}/milestones', { name: 'M' }],
+      ['PATCH /v1/orgs/{orgId}/projects/{projectId}/milestones/{milestoneId}', { name: 'M' }],
+      ['POST /v1/orgs/{orgId}/projects/{projectId}/statuses', { name: 'S', category: 'todo' }],
+      ['PUT /v1/orgs/{orgId}/projects/{projectId}/statuses/{statusId}', { name: 'S', category: 'todo' }],
+      ['PUT /v1/orgs/{orgId}/projects/{projectId}/status-order', { statusIds: [randomUUID()] }],
+      ['POST /v1/orgs/{orgId}/projects/{projectId}/tasks', { title: 'T' }],
+      ['PATCH /v1/orgs/{orgId}/tasks/{taskId}', { title: 'T' }],
+      ['POST /v1/orgs/{orgId}/tasks/{taskId}/move', { statusId: randomUUID() }],
+      ['POST /v1/orgs/{orgId}/tasks/{taskId}/comments', { body: 'C' }],
+      ['PATCH /v1/orgs/{orgId}/tasks/{taskId}/comments/{commentId}', { body: 'C' }],
+      ['POST /v1/orgs/{orgId}/tasks/{taskId}/attachments', { fileName: 'a.txt', sizeBytes: 1 }],
+    ] as [string, object][]
+  ).map(([route, body]) => ({ route, allowed: all, body: () => body })),
+  {
+    route: 'POST /v1/orgs/{orgId}/projects',
+    allowed: ['owner', 'admin', 'member'],
+    body: () => ({ name: 'New project' }),
+  },
+  {
+    route: 'POST /v1/orgs/{orgId}/labels',
+    allowed: managers,
+    body: () => ({ name: randomUUID(), color: '#112233' }),
+  },
+  {
+    route: 'PUT /v1/orgs/{orgId}/labels/{labelId}',
+    allowed: managers,
+    body: () => ({ name: randomUUID(), color: '#112233' }),
+  },
+  { route: 'DELETE /v1/orgs/{orgId}/labels/{labelId}', allowed: managers },
 ];
 
 const documentedRoutes = (): string[] =>
@@ -206,7 +272,19 @@ describe('another organization', () => {
     const invitation = (
       await stranger.b.post(`${theirs}/invitations`, { email: newEmail(), roleId: other.roles.viewer })
     ).body as { id: string };
+    const make = async (path: string, body: object) =>
+      ((await stranger.b.post(`${theirs}${path}`, body)).body as { id: string }).id;
+    const projectId = await make('/projects', { name: 'Theirs' });
+    const taskId = await make(`/projects/${projectId}/tasks`, { title: 'Theirs' });
     const foreign = {
+      projectId,
+      taskId,
+      blockerId: taskId,
+      labelId: await make('/labels', { name: 'theirs', color: '#112233' }),
+      milestoneId: await make(`/projects/${projectId}/milestones`, { name: 'Theirs' }),
+      statusId: await make(`/projects/${projectId}/statuses`, { name: 'Theirs', category: 'todo' }),
+      commentId: await make(`/tasks/${taskId}/comments`, { body: 'Theirs' }),
+      attachmentId: randomUUID(),
       roleId: other.roles.viewer,
       userId: stranger.userId,
       teamId: team.id,

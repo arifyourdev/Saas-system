@@ -6,7 +6,7 @@ import { decodeCursor, encodeCursor } from './cursor.js';
 interface Order {
   /** What to sort by. Must never be null. */
   by: RawBuilder<unknown>;
-  type: 'text' | 'timestamptz';
+  type: 'text' | 'timestamptz' | 'date' | 'int' | 'uuid';
   descending?: boolean;
   /** A unique UUID, which keeps rows with an equal sort value in a fixed order. */
   id: RawBuilder<unknown>;

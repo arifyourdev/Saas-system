@@ -59,8 +59,8 @@ in the original order.
 | Tests ship inside each milestone; Milestone 12 covers load, chaos and end-to-end depth | Tenant isolation must be proven as each endpoint appears |
 | Tenant transactions and RLS arrive with Milestones 2 and 3; Milestone 5 completes settings, limits and isolation tests | Authentication and RBAC in Milestone 4 already need tenant tables |
 
-A thin web page for sign-in and one board in Milestone 7 is optional but worthwhile. It would show API
-mistakes before Milestone 11.
+A thin web page for sign-in and one board in Milestone 7 was optional and was left out. The web app comes in
+Milestone 11 as planned.
 
 ## 6.4 Branches and releases
 

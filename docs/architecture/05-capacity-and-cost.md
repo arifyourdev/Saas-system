@@ -27,12 +27,15 @@ indexes and short transactions rather than from extra infrastructure.
 | realtime | 2 × 0.5 vCPU, 1 GB | Connections |
 | worker | 2 × 1 vCPU, 2 GB | Age of oldest job |
 | ai | 2 × 1 vCPU, 2 GB | Runs waiting |
+| ClamAV | 1 × 1 vCPU, 2 GB | Files waiting for a scan |
 | PgBouncer | 2 × 0.25 vCPU, 0.5 GB | Client connections |
 | PostgreSQL | 2 vCPU, 8 GB, Multi-AZ | Vertical first |
 | Redis | 2 small instances, each with a replica | Memory |
 
-Node capacity per vCPU is the least certain number here. Four API tasks assume 150 requests per second
-each, to be measured on the first real endpoint in Milestone 7.
+Four API tasks assume 150 requests per second each. Milestone 7 measured the first real endpoints on one core of
+a laptop, with 100,000 tasks in the organization: about 210 single tasks, 290 lists or 90 full boards per second.
+The assumption holds for ordinary requests, while a board costs two to three times as much. A Fargate vCPU is
+probably slower than that core, so the load test in Milestone 12 has the last word.
 
 ## 5.3 What breaks first, and the response
 
@@ -70,12 +73,12 @@ way.** Terraform in Milestone 13 allows a proper estimate before anything is cre
 
 | Item | Production start | Demo, always on |
 |---|---|---|
-| Containers | $380 | $60 |
+| Containers | $415 | $80 |
 | PostgreSQL | $280 | $30 |
 | Redis | $90 | $25 |
 | NAT, load balancer, CDN, WAF | $150 | $45 |
 | Logs, metrics, backups, storage | $80 | $15 |
-| **Infrastructure** | **about $980** | **about $175** |
+| **Infrastructure** | **about $1,015** | **about $195** |
 | AI at full target usage | about $12,800 | Usage only |
 
 - The demo runs single copies of everything in one zone and has no failover.

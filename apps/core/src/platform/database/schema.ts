@@ -50,6 +50,9 @@ export interface Attachments {
   deleted_at: Timestamp | null;
   file_name: string;
   id: Generated<string>;
+  /**
+   * When the file itself was deleted from storage. The row can only be deleted after this.
+   */
   object_purged_at: Timestamp | null;
   org_id: string;
   scan_status: Generated<string>;

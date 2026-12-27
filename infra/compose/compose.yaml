@@ -83,6 +83,56 @@ services:
     ports: ['127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025', '127.0.0.1:${MAIL_WEB_PORT:-8025}:8025']
     healthcheck: { test: [CMD, /mailpit, readyz], interval: 2s, timeout: 3s, retries: 30 }
 
+  # Stands in for Amazon S3, through the same API. Browsers send files here directly.
+  storage:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    command:
+      - server
+      - -s3
+      - -dir=/data
+      - -ip=storage
+      - -ip.bind=0.0.0.0
+      # Counted, not derived from free space: each bucket needs several, also on a small disk.
+      - -volume.max=100
+      - -master.volumeSizeLimitMB=256
+      - -s3.allowedOrigins=${CORS_ORIGINS:-http://localhost:3100}
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-local-files}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-local-files}
+    volumes: ['storage:/data']
+    ports: ['127.0.0.1:${STORAGE_PORT:-8333}:8333']
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, 'http://127.0.0.1:8333/healthz']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Creates the buckets. Safe to run again.
+  storage-setup:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        shell() { printf '%s\n' "$$@" | weed shell -master=storage:9333; }
+        shell 's3.bucket.create -name saas-uploads' 's3.bucket.create -name saas-files' >/dev/null 2>&1 || true
+        shell s3.bucket.list | grep -c -E '^ *saas-(uploads|files)' | grep -qx 2
+    depends_on: { storage: { condition: service_healthy } }
+
+  # Checks uploads for malware. Needs about 1 GB of memory and 15 seconds to start.
+  clamav:
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    environment:
+      # Allows our largest file, and reports what it could not check completely instead of calling it clean.
+      CLAMD_CONF_StreamMaxLength: 101M
+      CLAMD_CONF_MaxFileSize: 101M
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      # Loading new signatures next to the old ones would double the memory.
+      CLAMD_CONF_ConcurrentDatabaseReload: 'no'
+    volumes: ['clamav:/var/lib/clamav']
+    mem_limit: 2g
+    ports: ['127.0.0.1:${SCANNER_PORT:-3310}:3310']
+    healthcheck: { test: [CMD, clamdcheck.sh], interval: 3s, timeout: 3s, retries: 60 }
+
   api:
     profiles: [app]
     build: &core-build { context: ../.., dockerfile: apps/core/Dockerfile }
@@ -99,6 +149,13 @@ services:
       # Created by `pnpm setup:env`. There is no default: a shared default key would be no protection.
       APP_SECRET_KEYS: ${APP_SECRET_KEYS:-}
       AUTH_SIGNING_KEYS: ${AUTH_SIGNING_KEYS:-}
+      STORAGE_URL: http://storage:8333
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:8333}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-local-files}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-local-files}
+      STORAGE_UPLOADS_BUCKET: ${STORAGE_UPLOADS_BUCKET:-saas-uploads}
+      STORAGE_FILES_BUCKET: ${STORAGE_FILES_BUCKET:-saas-files}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -110,6 +167,7 @@ services:
       redis-queue: { condition: service_healthy }
       redis-cache: { condition: service_healthy }
       mail: { condition: service_healthy }
+      storage-setup: { condition: service_completed_successfully }
 
   worker:
     profiles: [app]
@@ -123,8 +181,13 @@ services:
       REDIS_QUEUE_URL: redis://redis-queue:6379
       SMTP_URL: smtp://mail:1025
       MAIL_FROM: ${MAIL_FROM:-SaaS <no-reply@localhost.test>}
-    depends_on: *core-needs
+      SCANNER_URL: tcp://clamav:3310
+    depends_on:
+      <<: *core-needs
+      clamav: { condition: service_healthy }
 
 volumes:
   pgdata:
   redisqueue:
+  storage:
+  clamav:
