@@ -172,8 +172,8 @@ and now fails when that protection is broken.
 
 - The numbers for each plan are starting values. A Free organization of five people shares 120 requests a minute,
   which may prove tight once the web app exists. Milestone 12 measures it.
-- Audit history is kept for 30 days, 1 year or 3 years by plan. These periods are my proposal and a product
-  decision.
+- Audit history is kept for 30 days, 1 year or 3 years by plan. These periods were approved with this
+  milestone.
 - Each request now makes several short Redis calls. They can be combined if Milestone 12 shows that it matters.
 - Task history is kept as long as its task. Milestone 2 planned to drop it by month, but people see it in the product.
 - Fair sharing of background queues comes with the first busy queue in Milestone 8.
@@ -189,4 +189,4 @@ and now fails when that protection is broken.
 - [x] Audit history follows the plan; sign-in history is kept for 12 months
 - [x] Every new route is in the permission matrix and the isolation test
 - [x] Clean checkout builds on Linux, and the built image starts and stops cleanly
-- [ ] Milestone 5 approved
+- [x] Milestone 5 approved, 2026-12-27

@@ -6,7 +6,7 @@
 | 2. Database | Approved 2026-12-27: [design](database/README.md), [table reference](database/tables.md) |
 | 3. Backend structure | Approved 2026-12-27: [guide](backend/README.md) |
 | 4. Authentication and access | Approved 2026-12-27: [guide](identity-access/README.md) |
-| 5. Multi-tenant architecture | Awaiting approval: [guide](tenancy/README.md) |
+| 5. Multi-tenant architecture | Approved 2026-12-27: [guide](tenancy/README.md) |
 
 ## Read in this order
 

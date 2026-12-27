@@ -1,6 +1,6 @@
 # ADR 0015: Retry keys saved in the same transaction as the change
 
-Status: proposed, 2026-12-27
+Status: accepted, 2026-12-27
 
 ## 1. Context
 

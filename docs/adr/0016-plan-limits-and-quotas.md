@@ -1,6 +1,6 @@
 # ADR 0016: Plan limits in PostgreSQL, request quotas in Redis
 
-Status: proposed, 2026-12-27
+Status: accepted, 2026-12-27
 
 ## 1. Context
 
