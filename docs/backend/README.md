@@ -135,7 +135,8 @@ A missing or wrong value stops the program at startup. The message names the var
 | `clean-up-identity` | 01:40 | Removes old sessions and links, and addresses that never finished registering |
 | `create-partitions` | 01:10 | Keeps monthly partitions three months ahead |
 | `purge-soft-deleted` | 02:30 | Removes rows deleted more than 30 days ago |
-| `apply-retention` | 03:10 | Removes audit entries past the plan's period and sign-in history after 12 months |
+| `purge-closed-organizations` | 02:50 | Removes organizations closed more than 30 days ago |
+| `apply-retention` | 03:10 | Removes audit entries past the plan's period, sign-in history after 12 months, and invitations 90 days after they ended |
 
 Purging whole organizations is not scheduled yet. File storage must be emptied first, which comes in Milestone 7.
 

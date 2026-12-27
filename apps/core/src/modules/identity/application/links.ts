@@ -11,9 +11,7 @@ type Purpose = 'verify_email' | 'reset_password';
 const lifetime: Record<Purpose, string> = { verify_email: '24 hours', reset_password: '1 hour' };
 
 /**
- * Single-use links sent by email. The token is computed from the row's ID with a key the database does not
- * have. So neither the database, the outbox nor the queue ever holds a working link, and the worker can still
- * write one into the email.
+ * Single-use links sent by email. Keyring.linkToken explains why only a hash is stored.
  */
 @Injectable()
 export class Links {
@@ -23,14 +21,13 @@ export class Links {
   async create(tx: IdentityTx, userId: string, purpose: Purpose): Promise<string> {
     await this.cancel(tx, userId, purpose);
     const id = randomUUID();
-    const [mac] = this.keyring.macs('email-link', id);
     await tx
       .insertInto('identity.one_time_tokens')
       .values({
         id,
         user_id: userId,
         purpose,
-        token_hash: sha256(mac.toString('base64url')),
+        token_hash: this.keyring.linkToken('email-link', id).hash,
         expires_at: sql<Date>`now() + ${lifetime[purpose]}::interval`,
       })
       .execute();
@@ -56,9 +53,7 @@ export class Links {
       .where('used_at', 'is', null)
       .where('expires_at', '>', sql<Date>`now()`)
       .executeTakeFirst();
-    if (!row) return null;
-    const tokens = this.keyring.macs('email-link', id).map((mac) => mac.toString('base64url'));
-    return tokens.find((token) => sha256(token).equals(row.token_hash)) ?? null;
+    return row ? this.keyring.findLinkToken('email-link', id, row.token_hash) : null;
   }
 
   /** Checks without using it, so that slow work such as hashing happens only for real links. */

@@ -1,6 +1,6 @@
 # Database design
 
-Milestone 2. PostgreSQL 18, 65 tables in three schemas, built by 13 SQL migrations.
+Milestone 2. PostgreSQL 18, 65 tables in three schemas, built by 14 SQL migrations.
 
 - [Table reference and ER diagrams](tables.md): every column, key, index and check, generated from the database
 - [Migrations](../../db/migrations) and [role setup](../../db/bootstrap/00_roles.sql)
@@ -109,7 +109,8 @@ awkward, while replacing a check is a routine migration.
 |---|---|
 | Organizations, projects, tasks, comments, files, AI conversations | `deleted_at` is set, and rows are purged after 30 days |
 | Users | Erasure clears personal data and keeps the row, so history still refers to someone |
-| Memberships | Status becomes `removed`. Tasks still show who worked on them |
+| Memberships | Status becomes `removed`, and a trigger deletes team and project memberships. Tasks still show who worked on them |
+| Invitations | Deleted 90 days after they were accepted, revoked or expired |
 | Labels, teams, dependencies and similar | Deleted at once |
 | Audit log | Entries are deleted after the period in the plan, and empty months are dropped |
 | Login history | Whole months are dropped after 12 months |

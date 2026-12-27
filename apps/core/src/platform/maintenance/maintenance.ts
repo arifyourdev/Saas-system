@@ -40,6 +40,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
       'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
       'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
       'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
+      'purge-closed-organizations': { schedule: '50 2 * * *', run: () => this.purgeClosedOrganizations() },
       'apply-retention': { schedule: '10 3 * * *', run: () => this.applyRetention() },
       ...Object.fromEntries(
         extra.map((task) => [task.name, { schedule: task.schedule, run: () => task.run() }]),
@@ -128,11 +129,37 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
     return await this.untilZero(sql`app.purge_soft_deleted(${purgeBatch})`);
   }
 
-  /** Audit entries by plan, then the months this emptied, then old sign-in history. */
+  /** One organization at a time, so that a problem with one does not keep the others. */
+  private async purgeClosedOrganizations(): Promise<number> {
+    const due = await this.db.transaction(
+      async (tx) =>
+        (await sql<{ id: string }>`select id from app.organizations_to_purge() id`.execute(tx)).rows,
+    );
+    const failures: unknown[] = [];
+    for (const { id } of due) {
+      try {
+        await this.db.transaction(async (tx) => {
+          // A large organization takes longer than the usual minute, and nobody is waiting.
+          await sql`select set_config('statement_timeout', '30min', true)`.execute(tx);
+          await sql`select app.purge_organization(${id})`.execute(tx);
+        });
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0) {
+      throw new AggregateError(failures, `could not purge ${failures.length} of ${due.length} organizations`);
+    }
+    return due.length;
+  }
+
+  /** Audit entries by plan, then the months this emptied, then old sign-in history and invitations. */
   private async applyRetention(): Promise<number> {
     const entries = await this.untilZero(sql`app.delete_expired_audit_logs(${purgeBatch})`);
     const months = await this.call(sql`app.drop_empty_audit_partitions()`);
-    return entries + months + (await this.call(sql`app.drop_old_login_events()`));
+    const signIns = await this.call(sql`app.drop_old_login_events()`);
+    const invitations = await this.untilZero(sql`app.delete_old_invitations(${purgeBatch})`);
+    return entries + months + signIns + invitations;
   }
 
   /** One transaction per batch keeps locks short. */

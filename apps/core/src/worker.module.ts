@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
 import { CleanUpIdentity, EmailConsumer, IdentityWorkerModule } from './modules/identity/index.js';
+import { InvitationEmail, OrganizationsWorkerModule } from './modules/organizations/index.js';
 import type { WorkerConfig } from './platform/config/config.js';
 import { CoreDb } from './platform/database/core-db.js';
 import { EventQueues } from './platform/events/event-queues.js';
@@ -18,8 +19,8 @@ export class WorkerModule {
       imports: [
         PlatformModule.register(config, logger),
         EventsModule.register(config, {
-          modules: [IdentityWorkerModule.register(config)],
-          consumers: [EmailConsumer],
+          modules: [IdentityWorkerModule.register(config), OrganizationsWorkerModule.register(config)],
+          consumers: [EmailConsumer, InvitationEmail],
           tasks: [CleanUpIdentity],
         }),
         HealthModule.register([CoreDb, EventQueues], (db, queues) => ({

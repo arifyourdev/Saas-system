@@ -15,6 +15,7 @@ import { CoreDb } from '../database/core-db.js';
 import { requestClaim, type RequestClaim } from '../database/request-claim.js';
 import { AppError } from '../errors/app-error.js';
 import { LOGGER, type Logger } from '../logging/logger.js';
+import { readIdempotencyKey } from './idempotency-key.js';
 
 /** Twice the longest a request may run. After this, an attempt without a result is taken to be dead. */
 const abandonedSeconds = 60;
@@ -40,13 +41,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp();
     const request = http.getRequest<FastifyRequest>();
-    const key = request.headers['idempotency-key'];
-    if (request.method !== 'POST' || key === undefined || !request.access) return next.handle();
-    if (typeof key !== 'string' || !/^[\x21-\x7e]{8,200}$/.test(key)) {
-      throw new AppError('validation_failed', undefined, [
-        { path: 'Idempotency-Key', message: 'Send 8 to 200 characters without spaces' },
-      ]);
-    }
+    if (request.method !== 'POST' || !request.access) return next.handle();
+    const key = readIdempotencyKey(request);
+    if (key === undefined) return next.handle();
     return from(this.once(key, request, http.getResponse<FastifyReply>(), request.access, next));
   }
 

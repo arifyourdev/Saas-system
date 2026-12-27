@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 
 /** What a derived key is for. A value made for one purpose is never accepted for another. */
-type Purpose = 'totp-secret' | 'cookie' | 'email-link' | 'refresh-token' | 'recovery-code';
+type Purpose = 'totp-secret' | 'cookie' | 'email-link' | 'invitation' | 'refresh-token' | 'recovery-code';
 
 export interface SecretKey {
   id: string;
@@ -39,6 +39,24 @@ export class Keyring {
     const mac = (key: SecretKey) => createHmac('sha256', derive(key, purpose)).update(message).digest();
     const [first, ...rest] = this.keys;
     return [mac(first), ...rest.map(mac)];
+  }
+
+  /**
+   * The token for an emailed link, computed from the ID of its row. Only the hash is stored, so neither the
+   * database, the outbox nor the queue ever holds a working link, and the worker can still write one.
+   */
+  linkToken(purpose: Purpose, id: string): { token: string; hash: Buffer } {
+    const token = this.macs(purpose, id)[0].toString('base64url');
+    return { token, hash: sha256(token) };
+  }
+
+  /** Computes the token again when the email is written, also if the key was rotated since. */
+  findLinkToken(purpose: Purpose, id: string, hash: Buffer): string {
+    const tokens = this.macs(purpose, id).map((mac) => mac.toString('base64url'));
+    const token = tokens.find((candidate) => sha256(candidate).equals(hash));
+    // This process has other keys than the one that made the link. Failing gets noticed and retried.
+    if (!token) throw new Error(`No key matches the link ${id}: compare APP_SECRET_KEYS`);
+    return token;
   }
 
   /** Packs a short-lived value for a cookie, so that its holder can neither read nor change it. */

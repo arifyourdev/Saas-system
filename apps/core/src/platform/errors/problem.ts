@@ -54,6 +54,8 @@ const codeForSqlState: Record<string, ProblemCode> = {
   '53300': 'unavailable', // too_many_connections
   '22007': 'malformed_request', // invalid_datetime_format, from an edited cursor
   '22008': 'malformed_request', // datetime_field_overflow, the same
+  '22021': 'malformed_request', // character_not_in_repertoire: a zero character, which text cannot hold
+  '22P05': 'malformed_request', // untranslatable_character, the same inside JSON
   '57014': 'unavailable', // query_canceled: statement timeout
   '57P01': 'unavailable', // admin_shutdown: failover
 };

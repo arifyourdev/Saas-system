@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 
 import { sha256 } from '../../../platform/crypto/keyring.js';
 import { IdentityDb, type IdentityTx } from '../../../platform/database/identity-db.js';
-import { decodeCursor, encodeCursor } from '../../../platform/http/cursor.js';
+import { readPage } from '../../../platform/http/page.js';
 import type { Client, SignInMethod } from './client.js';
 
 type Outcome =
@@ -33,34 +33,16 @@ export async function recordLogin(
 export class LoginHistory {
   constructor(private readonly db: IdentityDb) {}
 
-  async list(userId: string, { cursor, limit }: PageQuery) {
-    const after = cursor === undefined ? null : decodeCursor(cursor);
-    const rows = await this.db.transaction((tx) => {
-      let query = tx
-        .selectFrom('identity.login_events')
-        // PostgreSQL keeps microseconds and JavaScript does not, so the position is kept as text.
-        .select([
-          'id',
-          'occurred_at',
-          'outcome',
-          'method',
-          'ip',
-          'user_agent',
-          sql<string>`occurred_at::text`.as('position'),
-        ])
-        .where('user_id', '=', userId);
-      if (after)
-        query = query.where(
-          sql<boolean>`(occurred_at, id) < (${after.position}::timestamptz, ${after.id}::uuid)`,
-        );
-      return query
-        .orderBy('occurred_at', 'desc')
-        .orderBy('id', 'desc')
-        .limit(limit + 1)
-        .execute();
-    });
-    const page = rows.slice(0, limit);
-    const last = page.at(-1);
-    return { rows: page, nextCursor: rows.length > limit && last ? encodeCursor(last) : null };
+  async list(userId: string, page: PageQuery) {
+    return await this.db.transaction((tx) =>
+      readPage(
+        tx
+          .selectFrom('identity.login_events')
+          .select(['id', 'occurred_at', 'outcome', 'method', 'ip', 'user_agent'])
+          .where('user_id', '=', userId),
+        page,
+        { by: sql`occurred_at`, type: 'timestamptz', descending: true, id: sql`id` },
+      ),
+    );
   }
 }

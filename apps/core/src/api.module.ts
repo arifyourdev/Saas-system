@@ -28,7 +28,7 @@ export class ApiModule {
         AccessModule,
         BillingModule,
         EntitlementsModule,
-        OrganizationsModule,
+        OrganizationsModule.register(config),
       ],
       providers: [
         AccessGuard,

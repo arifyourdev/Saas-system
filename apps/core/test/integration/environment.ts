@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import type { TestProject } from 'vitest/node';
@@ -22,8 +23,15 @@ const urls = {
   mailbox: 'http://127.0.0.1:8026',
 };
 
+/** Shared by every test file, because the worker of one may send the emails of another. */
+const keys = {
+  APP_SECRET_KEYS: `test1:${randomBytes(32).toString('base64')}`,
+  AUTH_SIGNING_KEYS: `test1:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`,
+};
+
 declare module 'vitest' {
   interface ProvidedContext {
+    keys: typeof keys;
     urls: typeof urls;
   }
 }
@@ -35,6 +43,7 @@ declare module 'vitest' {
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   await compose('up', '-d', '--wait', 'postgres', 'pgbouncer', 'redis-queue', 'redis-cache', 'mail');
   await compose('run', '--rm', 'migrate');
+  project.provide('keys', keys);
   project.provide('urls', urls);
   return async () => {
     if (!process.env['KEEP_TEST_ENV']) await compose('down', '-v');

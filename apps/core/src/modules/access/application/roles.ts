@@ -1,15 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { projectPermissions, permissionSchema, type Permission, type Role } from '@saas/contracts';
+import type { Permission, Role } from '@saas/contracts';
 import { sql } from 'kysely';
-import { z } from 'zod';
 
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
-import { isConstraint } from '../../../platform/errors/problem.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 import { recordAudit } from '../../audit/index.js';
-import { CachedOrgAccess, readOrgAccess } from './org-access.js';
+import { AccessChanges, isProjectPermission, readAssignableRole, requireHeld } from './access-changes.js';
+import { readRole, readRoles } from './role-queries.js';
 
 interface RoleInput {
   scope: 'org' | 'project';
@@ -22,7 +21,7 @@ interface RoleInput {
 export class Roles {
   constructor(
     private readonly db: CoreDb,
-    private readonly orgAccess: CachedOrgAccess,
+    private readonly changes: AccessChanges,
   ) {}
 
   async list(access: OrgAccess): Promise<Role[]> {
@@ -30,7 +29,7 @@ export class Roles {
   }
 
   async create(access: OrgAccess, input: RoleInput): Promise<Role> {
-    return await this.change(access, async (tx, actor) => {
+    return await this.changes.run(access, 'role.manage', async (tx, actor) => {
       requireHeld(actor, input.permissions);
       const { scope, name, description } = input;
       const { id } = await tx
@@ -50,7 +49,7 @@ export class Roles {
     version: number,
     input: Partial<Omit<RoleInput, 'scope'>>,
   ): Promise<Role> {
-    return await this.change(access, async (tx, actor) => {
+    return await this.changes.run(access, 'role.manage', async (tx, actor) => {
       const before = await this.editable(tx, actor, roleId);
       const wrongScope = input.permissions?.find(
         (key) => isProjectPermission(key) !== (before.scope === 'project'),
@@ -88,13 +87,17 @@ export class Roles {
   }
 
   async remove(access: OrgAccess, roleId: string): Promise<void> {
-    await this.change(access, async (tx, actor) => {
+    await this.changes.run(access, 'role.manage', async (tx, actor) => {
       const role = await this.editable(tx, actor, roleId);
+      await releaseRole(tx, access.orgId, roleId);
       try {
         await tx.deleteFrom('roles').where('org_id', '=', access.orgId).where('id', '=', roleId).execute();
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new AppError('conflict', 'This role is still in use. Give its holders another role first');
+          throw new AppError(
+            'conflict',
+            'This role is still in use. Give its holders another role, and revoke open invitations to it, first',
+          );
         }
         throw error;
       }
@@ -103,59 +106,28 @@ export class Roles {
   }
 
   async assign(access: OrgAccess, userId: string, version: number, roleId: string): Promise<void> {
-    try {
-      await this.change(access, async (tx, actor) => {
-        const role = await readRole(tx, access.orgId, roleId).catch(() => null);
-        if (role?.scope !== 'org')
-          throw new AppError('invalid_reference', 'That role does not exist in this organization');
-        const member = await tx
-          .selectFrom('organization_members')
-          .select('role_id')
-          .where('org_id', '=', access.orgId)
-          .where('user_id', '=', userId)
-          .where('status', '=', 'active')
-          .executeTakeFirst();
-        if (!member) throw new AppError('not_found');
-        // Both directions: an admin can neither create an owner nor demote one.
-        requireHeld(actor, role.permissions);
-        requireHeld(actor, (await readRole(tx, access.orgId, member.role_id)).permissions);
-        const updated = await tx
-          .updateTable('organization_members')
-          .set({ role_id: roleId })
-          .where('org_id', '=', access.orgId)
-          .where('user_id', '=', userId)
-          .where('version', '=', version)
-          .executeTakeFirst();
-        if (updated.numUpdatedRows === 0n) throw new AppError('version_conflict');
-        await this.audit(tx, access, 'member.role_changed', userId, { from: member.role_id, to: roleId });
-      });
-    } catch (error) {
-      if (isConstraint(error, 'organization_requires_owner')) {
-        throw new AppError('rule_violated', 'An organization needs at least one owner');
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * Runs a change with the actor's permissions read again in the same transaction, not from the cache: someone
-   * demoted a moment ago must not use that minute to promote themselves back.
-   */
-  private async change<T>(
-    access: OrgAccess,
-    work: (tx: TenantTx, actor: OrgAccess) => Promise<T>,
-  ): Promise<T> {
-    const { orgId, userId } = access;
-    const result = await this.db.tenant({ orgId, userId }, async (tx) => {
-      // Role changes in one organization take turns. Otherwise two of them could each pass a check that the
-      // other one makes false.
-      await sql`select pg_advisory_xact_lock(hashtextextended(${`roles:${orgId}`}, 0))`.execute(tx);
-      const actor = await readOrgAccess(tx, orgId, userId);
-      if (!actor) throw new AppError('not_found');
-      return await work(tx, actor);
+    await this.changes.run(access, 'member.update', async (tx, actor) => {
+      await readAssignableRole(tx, actor, roleId);
+      const member = await tx
+        .selectFrom('organization_members')
+        .select('role_id')
+        .where('org_id', '=', access.orgId)
+        .where('user_id', '=', userId)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      if (!member) throw new AppError('not_found');
+      // Both directions: an admin can neither create an owner nor demote one.
+      requireHeld(actor, (await readRole(tx, access.orgId, member.role_id)).permissions);
+      const updated = await tx
+        .updateTable('organization_members')
+        .set({ role_id: roleId })
+        .where('org_id', '=', access.orgId)
+        .where('user_id', '=', userId)
+        .where('version', '=', version)
+        .executeTakeFirst();
+      if (updated.numUpdatedRows === 0n) throw new AppError('version_conflict');
+      await this.audit(tx, access, 'member.role_changed', userId, { from: member.role_id, to: roleId });
     });
-    await this.orgAccess.changed(orgId);
-    return result;
   }
 
   private async editable(tx: TenantTx, actor: OrgAccess, roleId: string): Promise<Role> {
@@ -192,17 +164,23 @@ export class Roles {
   }
 }
 
-const isProjectPermission = (key: Permission): boolean =>
-  (projectPermissions as readonly string[]).includes(key);
-
-/** Nobody can hand out, or take away, a permission they do not have themselves. */
-function requireHeld(actor: OrgAccess, permissions: readonly Permission[]): void {
-  const holdsAllProjects = actor.permissions.has('project.manage_all');
-  const missing = permissions.filter(
-    (key) => !(isProjectPermission(key) ? holdsAllProjects : actor.permissions.has(key)),
-  );
-  if (missing.length > 0)
-    throw new AppError('forbidden', `You do not have these permissions yourself: ${missing.join(', ')}`);
+/** People who left, and invitations that ended, still name their role. That must not keep it forever. */
+async function releaseRole(tx: TenantTx, orgId: string, roleId: string): Promise<void> {
+  await tx
+    .updateTable('organization_members')
+    .set({
+      role_id: sql<string>`(select id from core.roles where org_id = ${orgId} and system_key = 'viewer')`,
+    })
+    .where('org_id', '=', orgId)
+    .where('role_id', '=', roleId)
+    .where('status', '=', 'removed')
+    .execute();
+  await tx
+    .deleteFrom('invitations')
+    .where('org_id', '=', orgId)
+    .where('role_id', '=', roleId)
+    .where(sql<boolean>`(accepted_at is not null or revoked_at is not null or expires_at <= now())`)
+    .execute();
 }
 
 async function writePermissions(
@@ -217,43 +195,4 @@ async function writePermissions(
     permission_key,
   }));
   if (rows.length > 0) await tx.insertInto('role_permissions').values(rows).execute();
-}
-
-async function readRole(tx: TenantTx, orgId: string, roleId: string): Promise<Role> {
-  const [role] = await readRoles(tx, orgId, roleId);
-  if (!role) throw new AppError('not_found');
-  return role;
-}
-
-async function readRoles(tx: TenantTx, orgId: string, only?: string): Promise<Role[]> {
-  let query = tx
-    .selectFrom('roles as r')
-    .select((eb) => [
-      'r.id',
-      'r.scope',
-      'r.name',
-      'r.description',
-      'r.system_key',
-      'r.version',
-      eb
-        .selectFrom('role_permissions as p')
-        .select(
-          sql<string[]>`coalesce(array_agg(p.permission_key order by p.permission_key), '{}')`.as('keys'),
-        )
-        .whereRef('p.org_id', '=', 'r.org_id')
-        .whereRef('p.role_id', '=', 'r.id')
-        .as('permissions'),
-    ])
-    .where('r.org_id', '=', orgId);
-  if (only) query = query.where('r.id', '=', only);
-  const rows = await query.orderBy('r.scope').orderBy('r.id').execute();
-  return rows.map((row) => ({
-    id: row.id,
-    scope: row.scope === 'org' ? 'org' : 'project',
-    name: row.name,
-    description: row.description,
-    builtIn: row.system_key !== null,
-    permissions: z.array(permissionSchema).parse(row.permissions ?? []),
-    version: row.version,
-  }));
 }

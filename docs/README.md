@@ -7,6 +7,7 @@
 | 3. Backend structure | Approved 2026-12-27: [guide](backend/README.md) |
 | 4. Authentication and access | Approved 2026-12-27: [guide](identity-access/README.md) |
 | 5. Multi-tenant architecture | Approved 2026-12-27: [guide](tenancy/README.md) |
+| 6. Organizations, members and teams | Approved 2026-12-27: [guide](membership/README.md) |
 
 ## Read in this order
 

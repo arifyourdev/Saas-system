@@ -13,8 +13,7 @@ pnpm build && pnpm dev:api
 pnpm test:integration      # in another terminal
 ```
 
-Creating an organization through the API arrives in Milestone 6. Until then the tests are the quickest way to see
-these features work.
+[Create an organization](../membership/README.md#try-it) to try the endpoints below.
 
 ## Folders
 

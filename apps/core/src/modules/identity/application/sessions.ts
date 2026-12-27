@@ -280,6 +280,10 @@ export class Sessions implements Authenticator {
     );
   }
 
+  async requireFreshProof(principal: Principal): Promise<void> {
+    await this.db.transaction((tx) => this.requireRecentProof(tx, principal));
+  }
+
   /** Guards changes that would let a borrowed or stolen session take over the account. */
   async requireRecentProof(tx: IdentityTx, principal: Principal): Promise<void> {
     const row = await tx

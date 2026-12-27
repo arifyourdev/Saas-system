@@ -83,7 +83,7 @@ export class Settings {
   }
 }
 
-async function readOrganization(tx: TenantTx, orgId: string): Promise<Organization> {
+export async function readOrganization(tx: TenantTx, orgId: string): Promise<Organization> {
   const row = await tx
     .selectFrom('organizations')
     .selectAll()

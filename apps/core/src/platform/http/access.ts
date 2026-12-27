@@ -37,6 +37,8 @@ export interface OrgAccess {
 /** Implemented by the identity module. Returns null for anything that is not a valid, live sign-in. */
 export abstract class Authenticator {
   abstract authenticate(token: string): Promise<Principal | null>;
+  /** Throws unless this session proved who it is, by password or code, within the last few minutes. */
+  abstract requireFreshProof(principal: Principal): Promise<void>;
 }
 
 /** Implemented by the access module. Returns null if the user is not an active member. */
@@ -64,6 +66,10 @@ export const SignedIn = () =>
 /** For a route under /orgs/:orgId. The caller must be a member whose role holds the permission. */
 export const Requires = (permission: OrgPermission) =>
   applyDecorators(SetMetadata(ruleKey, { kind: 'org', permission } satisfies Rule), ApiBearerAuth());
+
+const freshProofKey = 'access-fresh-proof';
+/** For what cannot be undone. Add it to @Requires(), so that an unattended or stolen session is not enough. */
+export const RequiresFreshProof = () => SetMetadata(freshProofKey, true);
 
 export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionContext): Principal => {
   const { principal } = context.switchToHttp().getRequest<FastifyRequest>();
@@ -118,6 +124,9 @@ export class AccessGuard implements CanActivate {
     trace.getActiveSpan()?.setAttribute('app.org_id', access.orgId);
     if (access.requiresMfa && !principal.mfa) throw new AppError('mfa_required');
     if (!access.permissions.has(rule.permission)) throw new AppError('forbidden');
+    if (this.reflector.get<boolean | undefined>(freshProofKey, context.getHandler())) {
+      await this.authenticator.requireFreshProof(principal);
+    }
     request.access = access;
     return true;
   }

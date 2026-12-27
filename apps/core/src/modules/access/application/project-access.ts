@@ -1,4 +1,9 @@
-import { permissionSchema, projectPermissions, type ProjectPermission } from '@saas/contracts';
+import {
+  permissionSchema,
+  projectPermissions,
+  type Permission,
+  type ProjectPermission,
+} from '@saas/contracts';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
@@ -49,6 +54,25 @@ export async function readProjectPermissions(
     permissions.add('project.read');
   // A role that forgets project.read would otherwise allow edits to something its holder cannot see.
   return permissions.has('project.read') ? permissions : new Set();
+}
+
+/** What a team's members can do in projects because of the team. Whoever adds someone hands all of this out. */
+export async function readTeamPermissions(
+  tx: TenantTx,
+  orgId: string,
+  teamId: string,
+): Promise<Permission[]> {
+  const rows = await tx
+    .selectFrom('project_teams as t')
+    .innerJoin('role_permissions as p', (join) =>
+      join.onRef('p.org_id', '=', 't.org_id').onRef('p.role_id', '=', 't.role_id'),
+    )
+    .select('p.permission_key')
+    .distinct()
+    .where('t.org_id', '=', orgId)
+    .where('t.team_id', '=', teamId)
+    .execute();
+  return z.array(permissionSchema).parse(rows.map((row) => row.permission_key));
 }
 
 /** The one check for anything inside a project. Hidden projects answer 404, visible ones without the right 403. */

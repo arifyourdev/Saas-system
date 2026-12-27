@@ -101,7 +101,7 @@ export class Accounts {
 
   /** Also adds a first password for someone who has signed in only through a provider. */
   async changePassword(principal: Principal, password: string): Promise<void> {
-    await this.db.transaction((tx) => this.sessions.requireRecentProof(tx, principal));
+    await this.sessions.requireFreshProof(principal);
     await this.passwords.refuseIfLeaked(password);
     const password_hash = await this.passwords.hash(password);
     const ended = await this.db.transaction(async (tx) => {

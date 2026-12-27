@@ -66,7 +66,7 @@ export class OAuth {
   }
 
   async beginLink(principal: Principal, name: OAuthProviderName): Promise<{ url: string; flow: string }> {
-    await this.db.transaction((tx) => this.sessions.requireRecentProof(tx, principal));
+    await this.sessions.requireFreshProof(principal);
     return this.begin(name, principal.userId);
   }
 

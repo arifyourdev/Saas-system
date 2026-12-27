@@ -56,6 +56,13 @@ describe('keyring', () => {
     expect(() => before.decrypt('totp-secret', keyId, ciphertext, 'user-1')).toThrow();
   });
 
+  test('finds a link again after rotation, and says so when it holds the wrong key', () => {
+    const { token, hash } = before.linkToken('invitation', 'id-1');
+    expect(rotated.findLinkToken('invitation', 'id-1', hash)).toBe(token);
+    expect(() => rotated.findLinkToken('email-link', 'id-1', hash)).toThrow('APP_SECRET_KEYS');
+    expect(() => new Keyring([fresh]).findLinkToken('invitation', 'id-1', hash)).toThrow('APP_SECRET_KEYS');
+  });
+
   test('sealed values expire and belong to one kind of cookie', () => {
     const sealed = before.seal({ a: 1 }, 'mfa', 60);
     expect(before.unseal(sealed, 'mfa')).toEqual({ a: 1 });

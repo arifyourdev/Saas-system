@@ -13,7 +13,9 @@ import {
   Browser,
   count,
   createOrgWithRoles,
+  newEmail,
   openCoreDb,
+  setLimit,
   startApi,
   type BuiltInRole,
   type Org,
@@ -26,12 +28,13 @@ const orgRoles: OrgRole[] = ['owner', 'admin', 'member', 'viewer'];
 let app: NestFastifyApplication;
 let org: Org;
 let other: Org;
-let people: Record<OrgRole, { b: Browser; userId: string }>;
+let people: Record<OrgRole, Awaited<ReturnType<typeof addMember>>>;
 let stranger: { b: Browser; userId: string };
 
 beforeAll(async () => {
   app = await startApi();
   [org, other] = await Promise.all([createOrgWithRoles(), createOrgWithRoles()]);
+  await setLimit(org.id, 'seats', null);
   const members = await Promise.all(
     orgRoles.map(async (role) => [role, await addMember(app, org, role)] as const),
   );
@@ -66,7 +69,9 @@ test('code and database know the same permissions', async () => {
 });
 
 /** Every organization route, who may use it, and a body that passes validation. Written out by hand on purpose. */
-const matrix: { route: string; allowed: OrgRole[]; body?: () => object }[] = [
+const all: OrgRole[] = ['owner', 'admin', 'member', 'viewer'];
+const managers: OrgRole[] = ['owner', 'admin'];
+const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: true }[] = [
   { route: 'GET /v1/orgs/{orgId}', allowed: ['owner', 'admin', 'member', 'viewer'] },
   { route: 'PATCH /v1/orgs/{orgId}', allowed: ['owner', 'admin'], body: () => ({ name: randomUUID() }) },
   {
@@ -94,6 +99,32 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object }[] = [
     allowed: ['owner', 'admin'],
     body: () => ({ roleId: org.roles.viewer }),
   },
+  { route: 'DELETE /v1/orgs/{orgId}', allowed: ['owner'], ends: true },
+  { route: 'DELETE /v1/orgs/{orgId}/me', allowed: all, ends: true },
+  { route: 'GET /v1/orgs/{orgId}/members', allowed: all },
+  { route: 'GET /v1/orgs/{orgId}/members/{userId}', allowed: all },
+  {
+    route: 'PATCH /v1/orgs/{orgId}/members/{userId}',
+    allowed: managers,
+    body: () => ({ status: 'suspended' }),
+  },
+  { route: 'DELETE /v1/orgs/{orgId}/members/{userId}', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/invitations', allowed: managers },
+  {
+    route: 'POST /v1/orgs/{orgId}/invitations',
+    allowed: managers,
+    body: () => ({ email: newEmail(), roleId: org.roles.viewer }),
+  },
+  { route: 'POST /v1/orgs/{orgId}/invitations/{invitationId}/resend', allowed: managers },
+  { route: 'DELETE /v1/orgs/{orgId}/invitations/{invitationId}', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/teams', allowed: all },
+  { route: 'POST /v1/orgs/{orgId}/teams', allowed: managers, body: () => ({ name: randomUUID() }) },
+  { route: 'GET /v1/orgs/{orgId}/teams/{teamId}', allowed: all },
+  { route: 'PATCH /v1/orgs/{orgId}/teams/{teamId}', allowed: managers, body: () => ({ name: 'T' }) },
+  { route: 'DELETE /v1/orgs/{orgId}/teams/{teamId}', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/teams/{teamId}/members', allowed: all },
+  { route: 'PUT /v1/orgs/{orgId}/teams/{teamId}/members/{userId}', allowed: managers, body: () => ({}) },
+  { route: 'DELETE /v1/orgs/{orgId}/teams/{teamId}/members/{userId}', allowed: managers },
 ];
 
 const documentedRoutes = (): string[] =>
@@ -115,9 +146,25 @@ describe('who may do what', () => {
     expect(documentedRoutes().sort()).toEqual(matrix.map(({ route }) => route).sort());
   });
 
-  test.each(matrix)('$route', async ({ route, allowed, body }) => {
+  test('the API description names every parameter these routes need', () => {
+    for (const [path, item] of Object.entries(buildOpenApi(app).paths)) {
+      const names = (parameters: object[] = []) =>
+        parameters.map((entry) => ('name' in entry ? entry.name : ''));
+      const inPath = [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+      for (const operation of [item.get, item.post, item.put, item.patch, item.delete]) {
+        if (operation) expect(names(operation.parameters), path).toEqual(expect.arrayContaining(inPath));
+      }
+      if (item.patch) expect(names(item.patch.parameters), path).toContain('If-Match');
+    }
+  });
+
+  test.each(matrix)('$route', async ({ route, allowed, body, ends }) => {
     for (const role of orgRoles) {
-      const { status } = await call(people[role].b, route, { orgId: org.id }, body?.());
+      // A route that ends the organization or the membership gets one to spare.
+      const target = ends ? await createOrgWithRoles() : org;
+      if (ends) await addMember(app, target, 'owner');
+      const { b } = ends ? await addMember(app, target, role) : people[role];
+      const { status } = await call(b, route, { orgId: target.id }, body?.());
       if (allowed.includes(role)) expect([200, 201, 404, 412], `${role}: ${status}`).toContain(status);
       else expect(status, role).toBe(403);
     }
@@ -154,11 +201,24 @@ describe('another organization', () => {
   });
 
   test('cannot be reached with its IDs from inside your own', async () => {
-    const foreign = { roleId: other.roles.viewer, userId: stranger.userId };
-    for (const { route, body } of matrix.filter((entry) => /roleId|userId/.test(entry.route))) {
+    const theirs = `/v1/orgs/${other.id}`;
+    const team = (await stranger.b.post(`${theirs}/teams`, { name: 'Theirs' })).body as { id: string };
+    const invitation = (
+      await stranger.b.post(`${theirs}/invitations`, { email: newEmail(), roleId: other.roles.viewer })
+    ).body as { id: string };
+    const foreign = {
+      roleId: other.roles.viewer,
+      userId: stranger.userId,
+      teamId: team.id,
+      invitationId: invitation.id,
+    };
+    const routes = matrix.filter((entry) => /\{(?!orgId)/.test(entry.route));
+    expect(routes.length).toBeGreaterThan(10);
+    for (const { route, body } of routes) {
       const answer = await call(people.owner.b, route, { orgId: org.id, ...foreign }, body?.());
       expect(answer.status, route).toBe(404);
     }
+    expect((await stranger.b.get(`${theirs}/teams/${team.id}`)).body).toEqual(team);
     const planted = await assign(people.owner.b, people.viewer.userId, other.roles.owner);
     expect(planted.body.code).toBe('invalid_reference');
     expect((await stranger.b.get(`/v1/orgs/${other.id}/me`)).body.role.name).toBe('Owner');

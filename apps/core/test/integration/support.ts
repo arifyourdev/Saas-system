@@ -48,8 +48,6 @@ export const secretKey = (id: string): string => `${id}:${randomBytes(32).toStri
 export const signingKey = (id: string): string =>
   `${id}:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`;
 
-/** Every program in a test run shares these, as they would in production. */
-const shared = { APP_SECRET_KEYS: secretKey('test1'), AUTH_SIGNING_KEYS: signingKey('test1') };
 export const baseEnv = {
   NODE_ENV: 'test',
   DATABASE_URL_CORE: urls.core,
@@ -70,7 +68,7 @@ export const baseEnv = {
   USER_RATE_LIMIT_PER_MINUTE: '100000',
   // Each Browser below then has an address of its own.
   TRUSTED_PROXY_HOPS: '1',
-  ...shared,
+  ...inject('keys'),
 };
 
 export async function startApi(
@@ -231,27 +229,37 @@ export async function createOrgWithRoles(): Promise<Org> {
   return { id, roles: Object.fromEntries(rows.map((row) => [row.system_key, row.id])) as Org['roles'] };
 }
 
-/** A signed-in member. Skips the sign-in steps, which auth.test.ts covers, but the session is real. */
-export async function addMember(
+/** A signed-in person. Skips the sign-in steps, which auth.test.ts covers, but the session is real. */
+export async function signedIn(
   app: NestFastifyApplication,
-  org: Org,
-  role: BuiltInRole | { id: string },
-): Promise<{ b: Browser; userId: string }> {
+  { email = newEmail(), name = 'M' } = {},
+): Promise<{ b: Browser; userId: string; email: string }> {
   const user = await admin.query<{ id: string }>(
-    `INSERT INTO identity.users (email, display_name) VALUES ($1, 'M') RETURNING id`,
-    [newEmail()],
+    `INSERT INTO identity.users (email, display_name, email_verified_at) VALUES ($1, $2, now()) RETURNING id`,
+    [email, name],
   );
   const userId = user.rows[0]?.id ?? '';
-  await admin.query('INSERT INTO core.organization_members (org_id, user_id, role_id) VALUES ($1, $2, $3)', [
-    org.id,
-    userId,
-    typeof role === 'string' ? org.roles[role] : role.id,
-  ]);
   const session = await admin.query<{ id: string }>(
-    `INSERT INTO identity.sessions (user_id, expires_at) VALUES ($1, now() + interval '1 day') RETURNING id`,
+    `INSERT INTO identity.sessions (user_id, expires_at, authenticated_at)
+     VALUES ($1, now() + interval '1 day', now()) RETURNING id`,
     [userId],
   );
   const b = new Browser(app);
   b.token = await app.get(AccessTokens, { strict: false }).sign(userId, session.rows[0]?.id ?? '');
-  return { b, userId };
+  return { b, userId, email };
+}
+
+export async function addMember(
+  app: NestFastifyApplication,
+  org: Org,
+  role: BuiltInRole | { id: string },
+  name?: string,
+): Promise<{ b: Browser; userId: string; email: string }> {
+  const person = await signedIn(app, name === undefined ? {} : { name });
+  await admin.query('INSERT INTO core.organization_members (org_id, user_id, role_id) VALUES ($1, $2, $3)', [
+    org.id,
+    person.userId,
+    typeof role === 'string' ? org.roles[role] : role.id,
+  ]);
+  return person;
 }
