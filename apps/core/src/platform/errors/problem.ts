@@ -22,6 +22,7 @@ const problems: Record<ProblemCode, [status: number, title: string]> = {
   payload_too_large: [413, 'The request is too large'],
   unsupported_media_type: [415, 'Unsupported content type'],
   limit_reached: [403, 'The plan of this organization does not allow more'],
+  payment_failed: [402, 'The payment did not go through'],
   idempotency_key_reused: [422, 'This Idempotency-Key was used for a different request'],
   request_in_progress: [409, 'The first attempt of this request is still running'],
   already_applied: [409, 'This request already went through, but its answer was lost'],

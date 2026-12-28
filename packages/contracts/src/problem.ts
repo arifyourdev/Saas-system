@@ -20,6 +20,7 @@ export const problemCodes = [
   'payload_too_large',
   'unsupported_media_type',
   'limit_reached',
+  'payment_failed',
   'idempotency_key_reused',
   'request_in_progress',
   'already_applied',

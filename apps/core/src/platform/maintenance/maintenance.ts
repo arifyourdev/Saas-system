@@ -40,6 +40,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
       'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
       'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
       'delete-files': { schedule: '40 * * * *', run: () => this.call(sql`app.request_file_deletions()`) },
+      'compare-billing': { schedule: '25 * * * *', run: () => this.call(sql`app.request_billing_checks()`) },
       'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
       'purge-closed-organizations': { schedule: '50 2 * * *', run: () => this.purgeClosedOrganizations() },
       'apply-retention': { schedule: '10 3 * * *', run: () => this.applyRetention() },
@@ -120,6 +121,11 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
         tx
           .deleteFrom('idempotency_keys')
           .where('expires_at', '<', sql<Date>`now()`)
+          .executeTakeFirst(),
+        // The provider tries for three days.
+        tx
+          .deleteFrom('webhook_events')
+          .where('received_at', '<', sql<Date>`now() - interval '30 days'`)
           .executeTakeFirst(),
       ]);
       return deleted.reduce((sum, result) => sum + Number(result.numDeletedRows), 0);

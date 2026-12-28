@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import type { PlanList } from '@saas/contracts';
 
 import { CoreDb } from '../../../platform/database/core-db.js';
+import { Prices } from './prices.js';
 
-/** Public plans with their limits, in display order. */
+/** Public plans with their limits and prices, in display order. */
 @Injectable()
 export class ListPlans {
-  constructor(private readonly db: CoreDb) {}
+  constructor(
+    private readonly db: CoreDb,
+    private readonly prices: Prices,
+  ) {}
 
   async execute(): Promise<PlanList> {
     const rows = await this.db.anonymous((tx) =>
@@ -20,6 +24,7 @@ export class ListPlans {
     );
 
     const plans = Map.groupBy(rows, (row) => row.key);
+    const prices = await this.prices.list([...plans.keys()]);
     return {
       data: [...plans].map(([key, limits]) => {
         const limit = (metric: string): number | null => {
@@ -39,6 +44,7 @@ export class ListPlans {
             aiCreditsPerMonth: limit('ai_credits_per_month'),
             auditRetentionDays: limit('audit_retention_days'),
           },
+          prices: prices.filter((price) => price.plan === key),
         };
       }),
     };

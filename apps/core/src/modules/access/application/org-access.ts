@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import { permissionSchema, type Permission } from '@saas/contracts';
+import { permissionSchema, type OrgPermission, type Permission } from '@saas/contracts';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
@@ -65,6 +65,24 @@ export async function readAccessOf(
       },
     ]),
   );
+}
+
+/** Everyone who may do this in the organization. Nobody once it is closed. */
+export async function readHolders(tx: TenantTx, orgId: string, permission: OrgPermission): Promise<string[]> {
+  const rows = await tx
+    .selectFrom('organization_members as m')
+    .innerJoin('organizations as o', 'o.id', 'm.org_id')
+    .innerJoin('role_permissions as p', (join) =>
+      join.onRef('p.org_id', '=', 'm.org_id').onRef('p.role_id', '=', 'm.role_id'),
+    )
+    .select('m.user_id')
+    .where('m.org_id', '=', orgId)
+    .where('m.status', '=', 'active')
+    .where('p.permission_key', '=', permission)
+    .where('o.status', '=', 'active')
+    .where('o.deleted_at', 'is', null)
+    .execute();
+  return rows.map((row) => row.user_id);
 }
 
 /**

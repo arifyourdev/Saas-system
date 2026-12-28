@@ -93,8 +93,8 @@ Solid arrows are in-process calls. Dotted arrows are events.
 | tasks | tasks, dependencies, labels, activity | `task.*` | Never planned |
 | collaboration | comments, attachments, mentions | `comment.created`, `file.ready` | Possible |
 | notifications | notifications, preferences | `notification.created` | Second candidate |
-| billing | subscriptions, invoices, payments, webhook inbox | `subscription.changed` | Third candidate |
-| entitlements | plan limits, usage counters | `limit.reached` | With billing |
+| billing | subscriptions, invoices, payments, webhook inbox | `subscription.changed`, `billing.*` | Third candidate |
+| entitlements | plan limits, usage counters | `usage.warned` | With billing |
 | analytics | rollup tables, saved reports | none | First candidate |
 | audit | audit log, login history, alerts | `security.alert` | Possible |
 | ai-gateway | tool endpoints, proposals, delegated tokens | `ai.proposal.approved` | The AI service is already separate |
@@ -105,8 +105,8 @@ Four rules keep the boundaries real. The first two are enforced by an import-bou
 2. Only the owning module writes to its tables. `analytics` may read others through SQL views.
 3. If the user needs the answer now, make a direct call. If other modules merely react, publish an event.
 4. Within a module: controller, use case, domain, repository. Simple reads go straight from use case to
-   query. Interfaces exist only where there is a second implementation or a test needs one: payments,
-   email, storage, model provider.
+   query. Interfaces exist only where there is a second implementation. Payments, email, storage and the
+   model provider each have one class that knows them, which another provider would replace.
 
 **Extraction triggers.** A module becomes a service when it needs a different runtime, its load forces
 wasteful scaling of the rest, or a separate team owns it. Module size alone is not a reason.

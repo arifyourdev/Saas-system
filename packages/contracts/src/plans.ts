@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { priceSchema } from './billing.js';
+
 /** null means unlimited. */
 const limit = z.number().int().nonnegative().nullable();
 
@@ -14,7 +16,13 @@ export const limitsSchema = z.object({
 export type Limits = z.infer<typeof limitsSchema>;
 
 export const planSchema = z
-  .object({ key: z.string(), name: z.string(), limits: limitsSchema })
+  .object({
+    key: z.string(),
+    name: z.string(),
+    limits: limitsSchema,
+    /** Empty if it cannot be bought online: Free costs nothing, others are arranged with us. */
+    prices: z.array(priceSchema),
+  })
   .meta({ id: 'Plan' });
 
 export const planListSchema = z.object({ data: z.array(planSchema) }).meta({ id: 'PlanList' });

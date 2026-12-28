@@ -11,6 +11,9 @@ export const detailsSchema = z.object({
   commentId: z.uuid().optional(),
   fileId: z.uuid().optional(),
   status: z.string().optional(),
+  plan: z.string().optional(),
+  endsAt: z.iso.datetime().optional(),
+  metric: z.enum(['storage_bytes', 'ai_credits_per_month']).optional(),
 });
 export type Details = z.infer<typeof detailsSchema>;
 
@@ -42,7 +45,7 @@ export const selectNotifications = (tx: TenantTx, access: OrgAccess) =>
 type NotificationRow = Awaited<ReturnType<ReturnType<typeof selectNotifications>['executeTakeFirstOrThrow']>>;
 
 export function toNotification(row: NotificationRow): Notification {
-  const { commentId = null, fileId = null, status = null } = detailsSchema.parse(row.data);
+  const details = detailsSchema.parse(row.data);
   return {
     id: row.id,
     type: row.type as NotificationType,
@@ -55,8 +58,11 @@ export function toNotification(row: NotificationRow): Notification {
     task: row.task_id
       ? { id: row.task_id, key: `${row.project_key}-${row.task_number}`, title: row.task_title ?? '' }
       : null,
-    commentId,
-    fileId,
-    status,
+    commentId: details.commentId ?? null,
+    fileId: details.fileId ?? null,
+    status: details.status ?? null,
+    plan: details.plan ?? null,
+    endsAt: details.endsAt ?? null,
+    metric: details.metric ?? null,
   };
 }

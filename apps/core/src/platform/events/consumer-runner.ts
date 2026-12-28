@@ -1,10 +1,11 @@
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { context, metrics, propagation, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import { UnrecoverableError, Worker, type Job } from 'bullmq';
+import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 
 import { workContext } from '../context/work-context.js';
 import type { CoreDb, Tx } from '../database/core-db.js';
+import { AppError } from '../errors/app-error.js';
 import type { Logger } from '../logging/logger.js';
 import { closeWorker } from '../queue/redis.js';
 import { eventSchema, type DomainEvent, type AnyConsumer } from './event.js';
@@ -24,6 +25,8 @@ export class ConsumerRunner implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly queues: EventQueues,
     private readonly redis: Redis,
     private readonly logger: Logger,
+    /** How often an event may be put off before it counts as failed. */
+    private readonly maxDelays = 20,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -36,7 +39,7 @@ export class ConsumerRunner implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private start(consumer: AnyConsumer): Worker {
-    const worker = new Worker(queueName(consumer), (job) => this.process(consumer, job), {
+    const worker = new Worker(queueName(consumer), (job, token) => this.process(consumer, job, token), {
       connection: this.redis,
       concurrency,
     });
@@ -56,7 +59,7 @@ export class ConsumerRunner implements OnApplicationBootstrap, OnModuleDestroy {
     return worker;
   }
 
-  private async process(consumer: AnyConsumer, job: Job): Promise<void> {
+  private async process(consumer: AnyConsumer, job: Job, token?: string): Promise<void> {
     const parsed = eventSchema.safeParse(job.data);
     // Another attempt would read the same bytes, so do not make one.
     if (!parsed.success) throw new UnrecoverableError('Event does not match the expected format');
@@ -74,6 +77,12 @@ export class ConsumerRunner implements OnApplicationBootstrap, OnModuleDestroy {
           try {
             await workContext.run(log, () => deliverOnce(this.db, consumer, event));
           } catch (error) {
+            // Another service asked us to slow down. That is not a failed attempt.
+            const seconds = error instanceof AppError ? error.retryAfterSeconds : undefined;
+            if (seconds && job.attemptsStarted <= this.maxDelays) {
+              await job.moveToDelayed(Date.now() + seconds * 1000, token);
+              throw new DelayedError();
+            }
             span.recordException(error as Error);
             span.setStatus({ code: SpanStatusCode.ERROR });
             throw error;

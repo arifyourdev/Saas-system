@@ -17,6 +17,14 @@ export const notificationDefaults = {
   'project.added': { inApp: true, email: true },
   /** A file you uploaded did not pass the scan. */
   'file.rejected': { inApp: true, email: false },
+  /** For those who manage billing: a payment did not go through, and will be tried again. */
+  'billing.payment_failed': { inApp: true, email: true },
+  /** For those who manage billing: a few days are left of the free trial. */
+  'billing.trial_ending': { inApp: true, email: true },
+  /** For those who manage billing: the paid plan is over and the Free limits apply. */
+  'billing.plan_ended': { inApp: true, email: true },
+  /** For those who can see billing: 80% of the storage or AI credits is used. */
+  'usage.warned': { inApp: true, email: true },
 } as const;
 export type NotificationType = keyof typeof notificationDefaults;
 export const notificationTypes = Object.keys(notificationDefaults) as [
@@ -39,6 +47,12 @@ export const notificationSchema = z
     fileId: z.uuid().nullable(),
     /** The status a task moved to, by the name it had then. */
     status: z.string().nullable(),
+    /** The plan that a billing notification is about, by its name. */
+    plan: z.string().nullable(),
+    /** When the trial ends. */
+    endsAt: z.iso.datetime().nullable(),
+    /** Which limit is nearly reached. */
+    metric: z.enum(['storage_bytes', 'ai_credits_per_month']).nullable(),
   })
   .meta({ id: 'Notification' });
 export type Notification = z.infer<typeof notificationSchema>;

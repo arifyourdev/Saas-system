@@ -34,9 +34,9 @@ INSERT INTO core.audit_logs (org_id, actor_type, action, target_type, occurred_a
   FROM unnest(ARRAY['a', 'b']) o, unnest(ARRAY[20, 100, 400]) age;
 INSERT INTO core.audit_logs (org_id, actor_type, action, target_type, occurred_at)
   VALUES (test.id('b', 'org'), 'user', 'aged.long', 'x', '2020-01-10+00');
-ALTER TABLE core.subscriptions DISABLE TRIGGER touch;
-UPDATE core.subscriptions SET updated_at = now() - interval '8 days' WHERE org_id = test.id('a', 'org');
-UPDATE core.subscriptions SET plan_key = 'free', updated_at = now() - interval '6 days' WHERE org_id = test.id('b', 'org');
+ALTER TABLE core.subscriptions DISABLE TRIGGER note_plan_change;
+UPDATE core.subscriptions SET plan_changed_at = now() - interval '8 days' WHERE org_id = test.id('a', 'org');
+UPDATE core.subscriptions SET plan_key = 'free', plan_changed_at = now() - interval '6 days' WHERE org_id = test.id('b', 'org');
 CREATE FUNCTION test.ages(o text) RETURNS text LANGUAGE sql
 AS $$ SELECT COALESCE(string_agg(substr(action, 6), ' ' ORDER BY occurred_at DESC), '') FROM core.audit_logs WHERE org_id = test.id(o, 'org') AND action LIKE 'aged.%' $$;
 
@@ -46,7 +46,7 @@ SELECT test.ok(app.delete_expired_audit_logs() = 1, 'only entries past the plan'
 RESET ROLE;
 SELECT test.ok(test.ages('a') = '20 100', 'Pro keeps a year');
 SELECT test.ok(test.ages('b') = '20 100 400 long', 'nothing is deleted in the week after a plan change');
-UPDATE core.subscriptions SET updated_at = now() - interval '8 days';
+UPDATE core.subscriptions SET plan_changed_at = now() - interval '8 days';
 SET LOCAL ROLE app_system;
 SELECT test.ok(app.delete_expired_audit_logs(2) = 2, 'work is split into batches');
 SELECT test.ok(app.delete_expired_audit_logs(2) = 1, 'and continues where it stopped');

@@ -119,7 +119,7 @@ describe('people are told about', () => {
       actor: { userId: owner.userId, displayName: 'Olivia Owner' },
       project: { id: project.id, key: project.key, name: 'Web' },
       task: { id: first.id, key: first.key, title: 'Login page' },
-      ...{ commentId: null, fileId: null, status: null },
+      ...{ commentId: null, fileId: null, status: null, plan: null, endsAt: null, metric: null },
     });
   });
 

@@ -79,10 +79,18 @@ export interface AuditLogs {
 
 export interface BillingCustomers {
   billing_email: string;
+  /**
+   * For a few days after this, the nightly check looks for a purchase whose webhook never arrived.
+   */
+  checkout_started_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   org_id: string;
   provider: Generated<string>;
   provider_customer_id: string;
+  /**
+   * When we last asked the provider for the present state. The answer to an earlier question is ignored.
+   */
+  synced_at: Timestamp | null;
 }
 
 export interface CommentMentions {
@@ -278,7 +286,7 @@ export interface Invoices {
   currency: string;
   due_at: Timestamp | null;
   id: Generated<string>;
-  issued_at: Timestamp | null;
+  issued_at: Timestamp;
   number: string | null;
   org_id: string;
   paid_at: Timestamp | null;
@@ -286,6 +294,10 @@ export interface Invoices {
   status: string;
   subscription_id: string | null;
   subtotal_minor: Int8;
+  /**
+   * When we asked the provider. An older answer never replaces a newer one.
+   */
+  synced_at: Generated<Timestamp>;
   tax_minor: Generated<Int8>;
   total_minor: Int8;
 }
@@ -405,6 +417,10 @@ export interface Payments {
   provider_payment_id: string;
   refunded_minor: Generated<Int8>;
   status: string;
+  /**
+   * When we asked the provider. An older answer never replaces a newer one.
+   */
+  synced_at: Generated<Timestamp>;
 }
 
 export interface Permissions {
@@ -424,7 +440,7 @@ export interface Plans {
   key: string;
   name: string;
   position: number;
-  provider_price_id: string | null;
+  provider_product_id: string | null;
 }
 
 export interface ProcessedEvents {
@@ -533,22 +549,33 @@ export interface SecurityAlerts {
 }
 
 export interface Subscriptions {
+  billing_interval: string | null;
   cancel_at_period_end: Generated<boolean>;
   cancelled_at: Timestamp | null;
   created_at: Generated<Timestamp>;
+  currency: string | null;
   current_period_end: Timestamp | null;
   current_period_start: Timestamp | null;
   id: Generated<string>;
   org_id: string;
+  /**
+   * Last change of plan or status. Unlike updated_at, it does not move with every new member.
+   */
+  plan_changed_at: Generated<Timestamp>;
   plan_key: string;
   provider_subscription_id: string | null;
-  /**
-   * Webhooks can arrive out of order. An update older than this is ignored.
-   */
-  provider_updated_at: Timestamp | null;
   seats: Generated<number>;
+  /**
+   * Bought in the product: seats follow the members, and the owner may change it. False if arranged by hand.
+   */
+  self_service: Generated<boolean>;
   status: string;
   trial_ends_at: Timestamp | null;
+  trial_reminded_at: Timestamp | null;
+  /**
+   * Price of one seat for one interval, as this customer pays it.
+   */
+  unit_amount_minor: Int8 | null;
   updated_at: Generated<Timestamp>;
   version: Generated<number>;
 }
@@ -655,12 +682,15 @@ export interface UsageCounters {
   used: Generated<Int8>;
 }
 
+export interface UsageWarnings {
+  metric: string;
+  month: Generated<Timestamp>;
+  org_id: string;
+  warned_at: Generated<Timestamp>;
+}
+
 export interface WebhookEvents {
-  attempts: Generated<number>;
   id: Generated<string>;
-  last_error: string | null;
-  payload: Json;
-  processed_at: Timestamp | null;
   provider: string;
   provider_event_id: string;
   received_at: Generated<Timestamp>;
@@ -734,6 +764,7 @@ export interface DB {
   team_members: TeamMembers;
   teams: Teams;
   usage_counters: UsageCounters;
+  usage_warnings: UsageWarnings;
   webhook_events: WebhookEvents;
   workflow_statuses: WorkflowStatuses;
 }

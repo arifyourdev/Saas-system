@@ -1,6 +1,6 @@
 export { AccessModule } from './access.module.js';
 export { AccessChanges, holds, readAssignableRole, requireHeld } from './application/access-changes.js';
-export { CachedOrgAccess, readAccessOf, readOrgAccess } from './application/org-access.js';
+export { CachedOrgAccess, readAccessOf, readHolders, readOrgAccess } from './application/org-access.js';
 export {
   belongsToProject,
   canOpenProject,

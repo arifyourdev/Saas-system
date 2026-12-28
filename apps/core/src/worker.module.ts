@@ -1,6 +1,8 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
+import { BillingWorkerModule, KeepBillingInStep } from './modules/billing/index.js';
 import { CollaborationWorkerModule, FileDeletion, FileScan } from './modules/collaboration/index.js';
+import { EntitlementsWorkerModule, WarnAboutUsage } from './modules/entitlements/index.js';
 import { CleanUpIdentity, EmailConsumer, IdentityWorkerModule } from './modules/identity/index.js';
 import { NotificationEmail, NotificationsWorkerModule, Notify } from './modules/notifications/index.js';
 import { InvitationEmail, OrganizationsWorkerModule } from './modules/organizations/index.js';
@@ -31,10 +33,13 @@ export class WorkerModule {
             TasksWorkerModule,
             CollaborationWorkerModule.register(config),
             NotificationsWorkerModule.register(config),
+            BillingWorkerModule.register(config),
+            EntitlementsWorkerModule,
           ],
           consumers: [
             ...[EmailConsumer, InvitationEmail, NotificationEmail],
             ...[Notify, ReleaseLead, ReleaseWork, FileScan, FileDeletion],
+            ...[KeepBillingInStep, WarnAboutUsage],
           ],
           tasks: [CleanUpIdentity],
           live: liveEventTypes,

@@ -47,6 +47,8 @@ export const hintTypes = [
   'labels.changed',
   /** Some project was created, renamed or deleted. Does not say which, because it may be hidden from you. */
   'projects.changed',
+  /** The plan or its limits. Says no more, because not everyone may see billing. */
+  'billing.changed',
   // For you, once you joined the organization.
   'notification.created',
   'notification.read',

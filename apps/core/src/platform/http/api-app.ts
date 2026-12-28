@@ -47,6 +47,8 @@ export async function createApiApp(
   const app = await NestFactory.create<NestFastifyApplication>(module, adapter, {
     logger: nestLogger(logger),
     abortOnError: false,
+    // The signature of a webhook covers its exact bytes.
+    rawBody: true,
   });
 
   const server = adapter.getInstance();

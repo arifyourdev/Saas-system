@@ -12,7 +12,7 @@ INSERT INTO area VALUES
   (3, 'Projects and tasks', ARRAY['core.projects','core.project_counters','core.project_members','core.project_teams','core.milestones','core.workflow_statuses','core.tasks','core.task_dependencies','core.labels','core.task_labels','core.task_watchers']),
   (4, 'Collaboration', ARRAY['core.comments','core.comment_mentions','core.attachments','core.task_activity','core.notifications','core.notification_preferences']),
   (5, 'Events, audit and security', ARRAY['core.outbox_events','core.processed_events','core.idempotency_keys','core.audit_logs','core.security_alerts']),
-  (6, 'Billing', ARRAY['core.plans','core.plan_limits','core.limit_overrides','core.billing_customers','core.subscriptions','core.invoices','core.payments','core.usage_counters','core.webhook_events']),
+  (6, 'Billing', ARRAY['core.plans','core.plan_limits','core.limit_overrides','core.billing_customers','core.subscriptions','core.invoices','core.payments','core.usage_counters','core.usage_warnings','core.webhook_events']),
   (7, 'Analytics', ARRAY['core.daily_project_stats','core.daily_member_stats','core.saved_reports']),
   (8, 'AI', ARRAY['ai.conversations','ai.runs','ai.messages','ai.run_steps','ai.preferences','ai.chunks','ai.model_prices','core.ai_proposals']);
 

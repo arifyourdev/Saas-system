@@ -192,6 +192,20 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
   },
   { route: 'DELETE /v1/orgs/{orgId}/labels/{labelId}', allowed: managers },
   { route: 'GET /v1/orgs/{orgId}/audit-log', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/billing', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/billing/invoices', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/billing/invoices/{invoiceId}/links', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/billing/payments', allowed: managers },
+  ...['POST checkout', 'POST plan-preview', 'PUT plan'].map((entry) => ({
+    route: entry.replace(' ', ' /v1/orgs/{orgId}/billing/'),
+    allowed: ['owner'] as OrgRole[],
+    body: () => ({ plan: 'pro', interval: 'month' }),
+  })),
+  // Without a paid plan there is nothing to change, which is 404 for the owner.
+  ...['portal', 'cancel', 'resume'].map((action) => ({
+    route: `POST /v1/orgs/{orgId}/billing/${action}`,
+    allowed: ['owner'] as OrgRole[],
+  })),
   { route: 'GET /v1/orgs/{orgId}/notifications', allowed: all },
   { route: 'GET /v1/orgs/{orgId}/notifications/unread-count', allowed: all },
   {
@@ -308,6 +322,15 @@ describe('another organization', () => {
             `INSERT INTO core.notifications (org_id, recipient_user_id, type, dedupe_key)
            VALUES ($1, $2, 'task.assigned', 'x') RETURNING id`,
             [other.id, stranger.userId],
+          )
+        ).rows[0]?.id ?? '',
+      invoiceId:
+        (
+          await admin.query<{ id: string }>(
+            `INSERT INTO core.invoices (org_id, provider_invoice_id, status, currency, issued_at,
+               subtotal_minor, tax_minor, total_minor, amount_paid_minor)
+             VALUES ($1, $2, 'open', 'usd', now(), 1, 0, 1, 0) RETURNING id`,
+            [other.id, `in_${randomUUID()}`],
           )
         ).rows[0]?.id ?? '',
       roleId: other.roles.viewer,

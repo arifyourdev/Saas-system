@@ -20,6 +20,7 @@
     "boundaries": "depcruise apps/core/src packages/contracts/src --config .dependency-cruiser.cjs",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration --project integration-exclusive",
+    "setup:payments": "pnpm build && node --env-file=.env apps/core/dist/setup-payments.js",
     "generate:db": "pnpm --filter @saas/core generate:db",
     "generate:openapi": "pnpm build && pnpm --filter @saas/core generate:openapi",
     "dev:build": "tsc -b --watch",

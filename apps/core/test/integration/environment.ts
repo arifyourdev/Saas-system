@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 
 import type { TestProject } from 'vitest/node';
 
+import { FakeStripe, stripeKey } from './fake-stripe.js';
+
 const run = promisify(execFile);
 const compose = (...args: string[]) =>
   run('docker', [
@@ -23,12 +25,17 @@ const urls = {
   mailbox: 'http://127.0.0.1:8026',
   storage: 'http://127.0.0.1:8334',
   scanner: 'tcp://127.0.0.1:3311',
+  /** Ours, which remembers, and Stripe's own, which is strict. */
+  payments: '',
+  stripeMock: 'http://127.0.0.1:12112',
 };
 
 /** Shared by every test file, because the worker of one may send the emails of another. */
 const keys = {
   APP_SECRET_KEYS: `test1:${randomBytes(32).toString('base64')}`,
   AUTH_SIGNING_KEYS: `test1:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`,
+  STRIPE_SECRET_KEY: stripeKey,
+  STRIPE_WEBHOOK_SECRETS: `whsec_${randomBytes(24).toString('hex')}`,
 };
 
 declare module 'vitest' {
@@ -45,12 +52,14 @@ declare module 'vitest' {
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   await compose(
     ...['up', '-d', '--wait', 'postgres', 'pgbouncer', 'redis-queue', 'redis-cache', 'mail'],
-    ...['storage', 'clamav'],
+    ...['storage', 'clamav', 'stripe-mock'],
   );
   await Promise.all([compose('run', '--rm', 'migrate'), compose('run', '--rm', 'storage-setup')]);
+  const payments = new FakeStripe();
   project.provide('keys', keys);
-  project.provide('urls', urls);
+  project.provide('urls', { ...urls, payments: await payments.start() });
   return async () => {
+    payments.stop();
     if (!process.env['KEEP_TEST_ENV']) await compose('down', '-v');
   };
 }

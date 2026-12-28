@@ -160,6 +160,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRETS: ${STRIPE_WEBHOOK_SECRETS:-}
+      STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
     ports: ['127.0.0.1:${API_PORT:-3000}:3000']
     depends_on: &core-needs
       migrate: { condition: service_completed_successfully }
@@ -177,6 +180,7 @@ services:
     environment:
       <<: *core-env
       AUTH_SIGNING_KEYS: '' # only the API may sign tokens
+      STRIPE_WEBHOOK_SECRETS: '' # only the API receives webhooks
       DATABASE_URL_SYSTEM: postgres://app_system:${APP_SYSTEM_PASSWORD:-local-system}@pgbouncer:6432/saas
       REDIS_QUEUE_URL: redis://redis-queue:6379
       SMTP_URL: smtp://mail:1025

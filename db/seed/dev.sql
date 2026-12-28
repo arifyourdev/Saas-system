@@ -17,7 +17,6 @@ INSERT INTO core.organization_members (org_id, user_id, role_id)
     ('01900000-0000-7000-8000-000000000001', 'owner'),
     ('01900000-0000-7000-8000-000000000002', 'member'),
     ('01900000-0000-7000-8000-000000000003', 'member')) u (id, role) ON r.system_key = u.role;
-INSERT INTO core.subscriptions (org_id, plan_key, status) VALUES ('01900000-0000-7000-8000-0000000000a1', 'free', 'active');
 INSERT INTO core.projects (org_id, id, key, name, lead_user_id, created_by) VALUES
   ('01900000-0000-7000-8000-0000000000a1', '01900000-0000-7000-8000-0000000000b1', 'WEB', 'Website relaunch',
    '01900000-0000-7000-8000-000000000002', '01900000-0000-7000-8000-000000000001');

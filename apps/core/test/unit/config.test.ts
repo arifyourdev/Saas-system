@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { loadApiConfig, loadRealtimeConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
 
@@ -59,6 +59,41 @@ test('the realtime process needs no secrets, and drops those it is given', () =>
     ...['API_URL', 'AUTH_KEYS_URL', 'CORS_ORIGINS', 'DATABASE_POOL_SIZE', 'DATABASE_URL_CORE', 'LOG_LEVEL'],
     ...['NODE_ENV', 'REALTIME_PORT', 'REDIS_CACHE_URL'],
   ]);
+});
+
+describe('payments', () => {
+  const stripe = { STRIPE_SECRET_KEY: 'sk_test_abc', STRIPE_WEBHOOK_SECRETS: 'whsec_a' };
+
+  test('are off by default, and need both secrets in the API', () => {
+    expect(loadApiConfig(valid)).toMatchObject({ STRIPE_AUTOMATIC_TAX: false });
+    expect(loadApiConfig({ ...valid, ...stripe }).STRIPE_WEBHOOK_SECRETS).toEqual(['whsec_a']);
+    for (const missing of Object.keys(stripe)) {
+      expect(() => loadApiConfig({ ...valid, ...stripe, [missing]: '' })).toThrow(/STRIPE_WEBHOOK_SECRETS/);
+    }
+  });
+
+  test('accept two webhook secrets while one is being replaced, and nothing that is not a secret', () => {
+    const load = (STRIPE_WEBHOOK_SECRETS: string) =>
+      loadApiConfig({ ...valid, ...stripe, STRIPE_WEBHOOK_SECRETS });
+    expect(load('whsec_a,whsec_b').STRIPE_WEBHOOK_SECRETS).toEqual(['whsec_a', 'whsec_b']);
+    expect(() => load('sk_test_abc')).toThrow(/STRIPE_WEBHOOK_SECRETS/);
+    expect(() => loadApiConfig({ ...valid, ...stripe, STRIPE_SECRET_KEY: 'pk_test_abc' })).toThrow(
+      /STRIPE_SECRET_KEY/,
+    );
+  });
+
+  test('never send the key to another address in production', () => {
+    const elsewhere = { ...valid, ...stripe, STRIPE_API_URL: 'http://127.0.0.1:1234' };
+    expect(loadApiConfig(elsewhere).STRIPE_API_URL).toBe('http://127.0.0.1:1234');
+    expect(() => loadApiConfig({ ...elsewhere, NODE_ENV: 'production' })).toThrow(/STRIPE_API_URL/);
+    const worker = {
+      ...{ ...elsewhere, NODE_ENV: 'production', DATABASE_URL_SYSTEM: 'postgres://x@db/saas' },
+      ...{ REDIS_QUEUE_URL: 'redis://q', SMTP_URL: 'smtp://m', MAIL_FROM: 'a@b.example' },
+      SCANNER_URL: 'tcp://scanner:3310',
+    };
+    expect(() => loadWorkerConfig(worker)).toThrow(/STRIPE_API_URL/);
+    expect(() => loadWorkerConfig({ ...worker, STRIPE_API_URL: '' })).not.toThrow();
+  });
 });
 
 test('refuses half a storage key, and one bucket for scanned and unscanned files', () => {

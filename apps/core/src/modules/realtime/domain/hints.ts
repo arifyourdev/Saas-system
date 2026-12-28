@@ -27,12 +27,13 @@ export const accessEvents: readonly string[] = [
 export const sessionsRevoked = 'session.revoked';
 /** Also sent when a project is created, but nobody can have joined that yet. */
 const listChanges: readonly string[] = ['project.created', 'project.updated', 'project.deleted'];
+const subscriptionChanged = 'subscription.changed';
 
 /** Every event type that this module listens for. Others never leave the worker. */
 export const liveEventTypes: readonly string[] = [
   ...new Set([
     ...[...inProject, ...ofProject, ...ofOrganization, ...personal],
-    ...[...accessEvents, ...listChanges, sessionsRevoked],
+    ...[...accessEvents, ...listChanges, sessionsRevoked, subscriptionChanged],
   ]),
 ];
 
@@ -85,6 +86,12 @@ export function toHints(event: DomainEvent): Addressed[] {
     found.push({
       room: roomOf({ orgId, projectId: null }),
       hint: hint('projects.changed', { version: null }),
+    });
+  }
+  if (type === subscriptionChanged) {
+    found.push({
+      room: roomOf({ orgId, projectId: null }),
+      hint: hint('billing.changed', { version: null }),
     });
   }
   const organization = is(ofOrganization);

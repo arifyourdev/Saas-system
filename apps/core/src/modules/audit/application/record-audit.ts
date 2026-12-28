@@ -4,7 +4,8 @@ import { workContext } from '../../../platform/context/work-context.js';
 
 export interface AuditRecord {
   orgId: string;
-  actorUserId: string;
+  /** null when the system did it. */
+  actorUserId: string | null;
   /** `<target>.<past tense>`, such as `role.updated`. */
   action: string;
   targetType: string;
@@ -22,7 +23,7 @@ export async function recordAudit(tx: TenantTx, entry: AuditRecord): Promise<voi
     .insertInto('audit_logs')
     .values({
       org_id: entry.orgId,
-      actor_type: 'user',
+      actor_type: entry.actorUserId === null ? 'system' : 'user',
       actor_user_id: entry.actorUserId,
       action: entry.action,
       target_type: entry.targetType,

@@ -32,7 +32,7 @@ export class ApiModule {
         IdentityModule.register(config),
         AccessModule,
         AuditModule,
-        BillingModule,
+        BillingModule.register(config),
         EntitlementsModule,
         OrganizationsModule.register(config),
         ProjectsModule,

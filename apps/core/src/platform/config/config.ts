@@ -65,6 +65,16 @@ const storage = {
 };
 export type StorageConfig = z.infer<z.ZodObject<typeof storage>>;
 
+const payments = {
+  /** Without it the product works, but nothing can be bought. */
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^(sk|rk)_(test|live)_\w+$/)
+    .optional(),
+  /** Only for tests, which talk to an imitation. */
+  STRIPE_API_URL: origin.optional(),
+};
+
 /** What every process needs. */
 const base = {
   NODE_ENV: z.enum(['development', 'test', 'production']),
@@ -92,7 +102,29 @@ const shared = {
   /** Where people use the product. Emails and OAuth sign-in lead back here. */
   WEB_URL: origin,
   ...storage,
+  ...payments,
 };
+
+interface PaymentConfig {
+  NODE_ENV: string;
+  STRIPE_SECRET_KEY?: string | undefined;
+  STRIPE_WEBHOOK_SECRETS?: string[] | undefined;
+  STRIPE_API_URL?: string | undefined;
+}
+
+function checkPayments(config: PaymentConfig, context: z.RefinementCtx): void {
+  // It would receive the key that can move our customers' money.
+  if (config.STRIPE_API_URL && config.NODE_ENV === 'production') {
+    context.addIssue({ code: 'custom', path: ['STRIPE_API_URL'], message: 'not allowed in production' });
+  }
+}
+
+/** Without webhooks people could pay and get nothing for it. */
+function checkWebhooks(config: PaymentConfig, context: z.RefinementCtx): void {
+  if (!config.STRIPE_SECRET_KEY !== !config.STRIPE_WEBHOOK_SECRETS) {
+    context.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRETS'], message: 'set both or neither' });
+  }
+}
 
 function checkStorage(config: StorageConfig, context: z.RefinementCtx): void {
   // A half-set pair would silently fall back to other credentials.
@@ -123,8 +155,18 @@ const apiSchema = z
     USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     CORS_ORIGINS: origins,
+    /** One, or two separated by a comma while replacing it. */
+    STRIPE_WEBHOOK_SECRETS: z
+      .string()
+      .regex(/^whsec_[\w+/=]+(,whsec_[\w+/=]+)*$/)
+      .transform((list) => list.split(','))
+      .optional(),
+    /** Turn on after registering for tax at Stripe. */
+    STRIPE_AUTOMATIC_TAX: z.stringbool().default(false),
   })
-  .superRefine(checkStorage);
+  .superRefine(checkStorage)
+  .superRefine(checkPayments)
+  .superRefine(checkWebhooks);
 
 const workerSchema = z
   .object({
@@ -139,7 +181,8 @@ const workerSchema = z
     /** How long a notification can be read in the product before it is sent by email. */
     NOTIFICATION_EMAIL_DELAY_SECONDS: z.coerce.number().int().min(0).max(3600).default(180),
   })
-  .superRefine(checkStorage);
+  .superRefine(checkStorage)
+  .superRefine(checkPayments);
 
 /**
  * Keeps thousands of connections from browsers open, so it holds as little as possible: no signing key, no

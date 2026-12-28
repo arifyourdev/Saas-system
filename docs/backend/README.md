@@ -45,7 +45,7 @@ apps/core/
 │   ├── main-realtime.ts     Starts the process that holds WebSocket connections
 │   ├── api.module.ts        Which modules the API serves
 │   ├── worker.module.ts     Which event consumers the worker runs
-│   ├── modules/billing/     The example module
+│   ├── modules/audit/       The smallest complete module, good as an example
 │   │   ├── index.ts         Its public interface; other modules may import only this
 │   │   ├── http/            Controllers
 │   │   └── application/     Use cases
@@ -58,8 +58,8 @@ apps/core/
 └── test/unit, test/integration
 ```
 
-`domain/` and `infrastructure/` folders appear in a module when it has rules or adapters to put there. Plans
-have neither. For the `realtime` process see [live updates](../realtime/README.md).
+`domain/` and `infrastructure/` folders appear in a module when it has rules or adapters to put there. `audit`
+has neither, [`billing`](../billing/README.md) has both. For the `realtime` process see [live updates](../realtime/README.md).
 
 ## How a request passes through
 
@@ -133,8 +133,9 @@ A missing or wrong value stops the program at startup. The message names the var
 | Task | When (UTC) | Does |
 |---|---|---|
 | `republish-unprocessed-events` | Every minute | Queues events again if a consumer has not recorded them after 5 minutes |
-| `delete-old-events` | Hourly | Removes published events after 7 days, processing records after 21, expired idempotency keys |
+| `delete-old-events` | Hourly | Removes published events after 7 days, processing records after 21, webhook IDs after 30, expired idempotency keys |
 | `delete-files` | Hourly, at minute 40 | Asks the worker to delete unfinished uploads after a day, and files of anything deleted 30 days ago |
+| `compare-billing` | Hourly, at minute 25 | Asks the worker to compare a part of the paying organizations with Stripe, and those that may be waiting for a purchase |
 | `clean-up-identity` | 01:40 | Removes old sessions and links, and addresses that never finished registering |
 | `create-partitions` | 01:10 | Keeps monthly partitions three months ahead |
 | `purge-soft-deleted` | 02:30 | Removes rows deleted more than 30 days ago |
@@ -146,7 +147,7 @@ An organization or task is purged only after its files are gone from storage. `d
 ## Adding a module
 
 1. Put request and response schemas in `packages/contracts`.
-2. Create `modules/<name>` with `index.ts`, `http/` and `application/`. Copy `billing`.
+2. Create `modules/<name>` with `index.ts`, `http/` and `application/`. Copy `audit`.
 3. Open data access with `db.tenant({ orgId, userId }, (tx) => ...)`. Have repositories ask for a `TenantTx`.
 4. To announce a change, call `appendEvent(tx, ...)` in the same transaction.
 5. To let open pages follow it, list its type in `modules/realtime/domain/hints.ts` and in the contract.

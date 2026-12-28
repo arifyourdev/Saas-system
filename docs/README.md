@@ -10,6 +10,7 @@
 | 6. Organizations, members and teams | Approved 2026-12-27: [guide](membership/README.md) |
 | 7. Projects, tasks and files | Approved 2026-12-27: [guide](projects/README.md) |
 | 8. Live updates, notifications and audit log | Approved 2026-12-28: [guide](realtime/README.md) |
+| 9. Subscriptions and billing | Approved 2026-12-28: [guide](billing/README.md) |
 
 ## Read in this order
 
@@ -43,6 +44,7 @@
 | [0015](adr/0015-idempotent-requests.md) | Retry keys saved in the same transaction as the change |
 | [0016](adr/0016-plan-limits-and-quotas.md) | Plan limits in PostgreSQL, request quotas in Redis |
 | [0017](adr/0017-file-storage-and-scanning.md) | Files go straight to S3 and are scanned before anyone can download them |
+| [0018](adr/0018-payments-stripe-authoritative.md) | Stripe decides who pays, and we copy its state |
 
 ## Evidence
 

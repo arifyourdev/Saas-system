@@ -12,6 +12,7 @@ import { appendEvent, type DomainEvent, type EventConsumer } from '../../src/pla
 import { EventQueues, queueName } from '../../src/platform/events/event-queues.js';
 import { LiveFeed, liveChannel, liveMessageSchema } from '../../src/platform/events/live-feed.js';
 import { OutboxRelay } from '../../src/platform/events/outbox-relay.js';
+import { AppError } from '../../src/platform/errors/app-error.js';
 import { Maintenance } from '../../src/platform/maintenance/maintenance.js';
 import { connectBlockingRedis, connectRedis } from '../../src/platform/queue/redis.js';
 import { admin, count, createOrg, logger, openCoreDb, startWorker, urls } from './support.js';
@@ -21,8 +22,9 @@ type ReadableSpan = Parameters<NonNullable<NodeSDKConfiguration['traceExporter']
 /** Its effect is a label without a unique name per event, so a second run would be visible as a second row. */
 class Recorder implements EventConsumer {
   readonly name = 'test-recorder';
-  readonly eventTypes = ['test.recorded', 'test.poison'];
+  readonly eventTypes = ['test.recorded', 'test.poison', 'test.busy'];
   failuresLeft = 0;
+  busyFor = 0;
 
   async handle(tx: Tx, event: DomainEvent): Promise<void> {
     if (!event.orgId) return;
@@ -35,6 +37,9 @@ class Recorder implements EventConsumer {
       })
       .execute();
     // After the write, so these tests also show that a failed attempt leaves nothing behind.
+    if (event.type === 'test.busy' && this.busyFor-- > 0) {
+      throw new AppError('unavailable', 'Too many requests', undefined, 1);
+    }
     if (event.type === 'test.poison' || this.failuresLeft-- > 0) throw new Error('consumer failed');
   }
 }
@@ -51,15 +56,16 @@ const queues = new EventQueues([recorder], redis, {
 const cacheRedis = connectRedis(urls.cache, logger);
 const live = new LiveFeed(cacheRedis, new Set(['test.recorded']), logger);
 const relay = new OutboxRelay(systemDb, queues, live, logger);
-const runner = new ConsumerRunner(db, queues, connectBlockingRedis(urls.queue, logger), logger);
+const runner = new ConsumerRunner(db, queues, connectBlockingRedis(urls.queue, logger), logger, 4);
 const inspector = new Queue(queueName(recorder), { connection: connectBlockingRedis(urls.queue, logger) });
 let org: string;
 
 beforeAll(async () => {
-  // With KEEP_TEST_ENV, an earlier run left events that no consumer here will ever record.
+  // With KEEP_TEST_ENV, an earlier run left events that no consumer here will ever record, and failed jobs.
   await admin.query(`DELETE FROM core.outbox_events WHERE type LIKE 'test.%'`);
   org = await createOrg();
   await vi.waitUntil(() => redis.status === 'ready');
+  await inspector.obliterate({ force: true });
   runner.onApplicationBootstrap();
 });
 
@@ -167,6 +173,26 @@ test('a failed attempt is undone and tried again', async () => {
   await relay.publishBatch();
   await settled(id);
   expect(await effects(id)).toBe(1);
+});
+
+test('an event is put off when another service asks for it, which costs no attempt', async () => {
+  recorder.busyFor = 3; // which would be all attempts
+  const id = await emit('test.busy');
+  await relay.publishBatch();
+  await vi.waitUntil(async () => (await processed(id)) === 1, { timeout: 15_000, interval: 50 });
+  expect(await effects(id)).toBe(1);
+});
+
+test('an event that is always refused fails in the end, and delays no other', async () => {
+  recorder.busyFor = Infinity;
+  const busy = await emit('test.busy');
+  const other = await emit();
+  await relay.publishBatch();
+  await settled(other);
+  await vi.waitUntil(async () => (await inspector.getJob(await eventId(busy)))?.finishedOn, {
+    ...{ timeout: 15_000, interval: 50 },
+  });
+  expect(await effects(busy)).toBe(0);
 });
 
 test('live updates are sent along, but only for types that somebody listens for', async () => {
@@ -297,7 +323,7 @@ test('events that Redis lost are found and queued again', async () => {
   expect(await relay.republishUnprocessed()).toBe(0);
 });
 
-test('upkeep deletes finished events and keeps unpublished ones, however old', async () => {
+test('upkeep deletes what is finished, keeps unpublished events and has billing compared', async () => {
   const [old, stuck] = [await emit(), await emit()];
   await admin.query(
     `UPDATE core.outbox_events SET published_at = now() - interval '8 days' WHERE aggregate_id = $1`,
@@ -307,8 +333,34 @@ test('upkeep deletes finished events and keeps unpublished ones, however old', a
     `UPDATE core.outbox_events SET created_at = now() - interval '90 days' WHERE aggregate_id = $1`,
     [stuck],
   );
+  const webhook = (id: string, age: string) =>
+    admin.query(
+      `INSERT INTO core.webhook_events (provider, provider_event_id, type, received_at)
+       VALUES ('stripe', $1, 'x', now() - $2::interval)`,
+      [id, age],
+    );
+  const [oldHook, newHook] = [`evt_${randomUUID()}`, `evt_${randomUUID()}`];
+  await Promise.all([webhook(oldHook, '31 days'), webhook(newHook, '29 days')]);
+  const paying = await createOrg();
+  await admin.query(
+    `INSERT INTO core.billing_customers (org_id, provider_customer_id, billing_email)
+     VALUES ($1, 'cus_' || $1::uuid, 'a@b.example')`,
+    [paying],
+  );
+  await admin.query(
+    `INSERT INTO core.subscriptions (org_id, plan_key, status, provider_subscription_id)
+     VALUES ($1, 'pro', 'active', 'sub_' || $1::uuid)`,
+    [paying],
+  );
+  await admin.query('UPDATE core.billing_customers SET checkout_started_at = now() WHERE org_id = $1', [
+    paying,
+  ]);
   const maintenance = new Maintenance(systemDb, relay, redis, logger);
   for (const task of Object.keys(maintenance.tasks)) await maintenance.run(task);
   expect(await count('core.outbox_events WHERE aggregate_id = $1', [old])).toBe(0);
   expect(await count('core.outbox_events WHERE aggregate_id = $1', [stuck])).toBe(1);
+  expect(await count('core.webhook_events WHERE provider_event_id = $1', [oldHook])).toBe(0);
+  expect(await count('core.webhook_events WHERE provider_event_id = $1', [newHook])).toBe(1);
+  const checks = `core.outbox_events WHERE org_id = $1 AND type = 'billing.check_due'`;
+  expect(await count(checks, [paying])).toBe(1);
 });

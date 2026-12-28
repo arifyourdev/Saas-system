@@ -52,11 +52,8 @@ export class Entitlements implements OrgQuota {
    */
   async requireRoom(tx: TenantTx, orgId: string, metric: keyof typeof counted, adding = 1): Promise<void> {
     await sql`select pg_advisory_xact_lock(hashtextextended(${`limit:${metric}:${orgId}`}, 0))`.execute(tx);
-    const { limits, planKey } = await readLimits(tx, orgId);
-    const max = limits[metrics[metric]];
-    if (max === null) return;
-    const { rows } = await sql<{ used: string }>`select ${counted[metric]} as used`.execute(tx);
-    if (Number(rows[0]?.used) + adding > max) {
+    const { used, max, planKey } = await readRoom(tx, orgId, metric);
+    if (max !== null && used + adding > max) {
       throw new AppError(
         'limit_reached',
         `The ${planKey} plan of this organization allows ${max} ${nouns[metric]}`,
@@ -105,6 +102,19 @@ export class Entitlements implements OrgQuota {
     await this.cache.set(cacheKey(orgId), max === null ? unlimited : String(max), cacheSeconds);
     return max;
   }
+}
+
+/** How much of one limit is used now. Not counted if there is no limit, which is max null. */
+export async function readRoom(
+  tx: TenantTx,
+  orgId: string,
+  metric: keyof typeof counted,
+): Promise<{ used: number; max: number | null; planKey: string }> {
+  const { limits, planKey } = await readLimits(tx, orgId);
+  const max = limits[metrics[metric]];
+  if (max === null) return { used: 0, max, planKey };
+  const { rows } = await sql<{ used: string }>`select ${counted[metric]} as used`.execute(tx);
+  return { used: Number(rows[0]?.used), max, planKey };
 }
 
 const unlimited = 'unlimited';

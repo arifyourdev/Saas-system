@@ -1748,6 +1748,11 @@ erDiagram
     text metric PK
     date period_start PK
   }
+  usage_warnings {
+    uuid org_id PK, FK
+    text metric PK
+    date month PK
+  }
   webhook_events {
     uuid id PK
     text provider
@@ -1764,13 +1769,13 @@ Plans on offer. Prices live with the payment provider, so the two cannot disagre
 | key | text | PK | yes |  |
 | name | text |  | yes |  |
 | position | integer |  | yes |  |
-| provider_price_id | text |  |  |  |
+| provider_product_id | text |  |  |  |
 | is_public | boolean |  | yes | `true` |
 
 Unique constraints and indexes:
 
 - primary key `btree (key)`
-- unique `btree (provider_price_id)`
+- unique `btree (provider_product_id)`
 
 Removal: hard delete.
 
@@ -1837,6 +1842,10 @@ Links an organization to its customer record at the payment provider.
 | provider_customer_id | text |  | yes |  |
 | billing_email | text |  | yes |  |
 | created_at | timestamptz |  | yes | `now()` |
+| checkout_started_at | timestamptz |  |  |  |
+| synced_at | timestamptz |  |  |  |
+
+Notes: `checkout_started_at`: For a few days after this, the check for lost webhooks looks for a purchase whose webhook never arrived. `synced_at`: When we last asked the provider for the present state. The answer to an earlier question is ignored.
 
 Foreign keys:
 
@@ -1855,7 +1864,7 @@ Removal: hard delete.
 
 ### core.subscriptions
 
-Subscription history, with at most one live row. Free organizations have one without a provider ID.
+Subscription history, with at most one live row. Without one the Free plan applies. A row without a provider ID was granted by hand.
 
 | Column | Type | Key | Required | Default |
 |---|---|---|---|---|
@@ -1870,12 +1879,17 @@ Subscription history, with at most one live row. Free organizations have one wit
 | trial_ends_at | timestamptz |  |  |  |
 | cancel_at_period_end | boolean |  | yes | `false` |
 | cancelled_at | timestamptz |  |  |  |
-| provider_updated_at | timestamptz |  |  |  |
 | created_at | timestamptz |  | yes | `now()` |
 | updated_at | timestamptz |  | yes | `now()` |
 | version | integer |  | yes | `1` |
+| self_service | boolean |  | yes | `false` |
+| billing_interval | text |  |  |  |
+| currency | text |  |  |  |
+| unit_amount_minor | bigint |  |  |  |
+| trial_reminded_at | timestamptz |  |  |  |
+| plan_changed_at | timestamptz |  | yes | `now()` |
 
-Notes: `provider_updated_at`: Webhooks can arrive out of order. An update older than this is ignored.
+Notes: `self_service`: Bought in the product: seats follow the members, and the owner may change it. False if arranged by hand. `unit_amount_minor`: Price of one seat for one interval, as this customer pays it. `plan_changed_at`: Last change of plan or status. Unlike updated_at, it does not move with every new member.
 
 Foreign keys:
 
@@ -1891,10 +1905,13 @@ Unique constraints and indexes:
 
 Checks:
 
+- `CHECK ((billing_interval = ANY (ARRAY['month'::text, 'year'::text])))`
 - `CHECK (((status = 'cancelled'::text) = (cancelled_at IS NOT NULL)))`
+- `CHECK ((currency ~ '^[a-z]{3}$'::text))`
 - `CHECK ((current_period_end > current_period_start))`
 - `CHECK ((seats > 0))`
 - `CHECK ((status = ANY (ARRAY['trialing'::text, 'active'::text, 'past_due'::text, 'unpaid'::text, 'incomplete'::text, 'cancelled'::text])))`
+- `CHECK ((unit_amount_minor >= 0))`
 
 Removal: hard delete.
 
@@ -1915,9 +1932,12 @@ Copy of the provider's invoices, for display. The provider is authoritative.
 | tax_minor | bigint |  | yes | `0` |
 | total_minor | bigint |  | yes |  |
 | amount_paid_minor | bigint |  | yes | `0` |
-| issued_at | timestamptz |  |  |  |
+| issued_at | timestamptz |  | yes |  |
 | due_at | timestamptz |  |  |  |
 | paid_at | timestamptz |  |  |  |
+| synced_at | timestamptz |  | yes | `now()` |
+
+Notes: `synced_at`: When we asked the provider. An older answer never replaces a newer one.
 
 Foreign keys:
 
@@ -1956,6 +1976,9 @@ Payment history. Card brand and last four digits only; card numbers never reach 
 | card_brand | text |  |  |  |
 | card_last4 | text |  |  |  |
 | created_at | timestamptz |  | yes | `now()` |
+| synced_at | timestamptz |  | yes | `now()` |
+
+Notes: `synced_at`: When we asked the provider. An older answer never replaces a newer one.
 
 Foreign keys:
 
@@ -2006,9 +2029,34 @@ Checks:
 
 Removal: hard delete.
 
+### core.usage_warnings
+
+Warnings that 80% of a limit is used. At most one a month for each limit.
+
+| Column | Type | Key | Required | Default |
+|---|---|---|---|---|
+| org_id | uuid | PK, FK | yes |  |
+| metric | text | PK | yes |  |
+| month | date | PK | yes | `(date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)))::date` |
+| warned_at | timestamptz |  | yes | `now()` |
+
+Foreign keys:
+
+- `(org_id) REFERENCES core.organizations(id) ON DELETE CASCADE`
+
+Unique constraints and indexes:
+
+- primary key `btree (org_id, metric, month)`
+
+Checks:
+
+- `CHECK ((metric = ANY (ARRAY['storage_bytes'::text, 'ai_credits_per_month'::text])))`
+
+Removal: hard delete.
+
 ### core.webhook_events
 
-Verified webhooks, saved before processing. The API can only add rows; the worker reads them.
+Verified webhooks of the last 30 days, so that one delivered twice counts once.
 
 | Column | Type | Key | Required | Default |
 |---|---|---|---|---|
@@ -2016,17 +2064,12 @@ Verified webhooks, saved before processing. The API can only add rows; the worke
 | provider | text |  | yes |  |
 | provider_event_id | text |  | yes |  |
 | type | text |  | yes |  |
-| payload | jsonb |  | yes |  |
 | received_at | timestamptz |  | yes | `now()` |
-| processed_at | timestamptz |  |  |  |
-| attempts | integer |  | yes | `0` |
-| last_error | text |  |  |  |
 
 Unique constraints and indexes:
 
 - primary key `btree (id)`
 - unique `btree (provider, provider_event_id)`
-- `btree (received_at) WHERE (processed_at IS NULL)`
 
 Removal: hard delete.
 

@@ -74,6 +74,7 @@ export const baseEnv = {
   STORAGE_UPLOADS_BUCKET: 'saas-uploads',
   STORAGE_FILES_BUCKET: 'saas-files',
   SCANNER_URL: urls.scanner,
+  STRIPE_API_URL: urls.payments,
   API_URL: 'http://api.example',
   WEB_URL: webUrl,
   CORS_ORIGINS: webUrl,

@@ -66,7 +66,10 @@ An organization's limits are those of its plan, with negotiated overrides on top
 | Subscription | Limits that apply |
 |---|---|
 | Trial, active, or payment late | Those of the plan |
-| None, unpaid, incomplete or cancelled | Free |
+| None, unpaid or cancelled | Free |
+
+Where subscriptions come from is in the [billing guide](../billing/README.md). At 80% of the storage, those who can see billing
+get a warning, at most once a month.
 
 | Limit | At the maximum |
 |---|---|
@@ -129,8 +132,9 @@ the minute.
 **A quota that fails lets requests through.** Without Redis the quotas are off. Blocking everybody would turn a
 cache outage into a full outage. Plan limits and permissions do not depend on Redis.
 
-**Nothing is deleted in the week after a subscription changes.** A failed payment moves an organization to Free,
-where audit history is kept for 30 days. Deleting eleven months of history that same night could not be undone.
+**Nothing is deleted in the week after a plan changes.** An unpaid plan moves an organization to Free,
+where audit history is kept for 30 days. Deleting eleven months of history that same night could not be undone. A new
+member also changes the subscription, but does not start the week again.
 
 **Requiring two-step sign-in needs it on your own session.** Otherwise the person who turns it on is the first one
 locked out.

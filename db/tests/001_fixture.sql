@@ -51,11 +51,12 @@ BEGIN
   INSERT INTO core.security_alerts (org_id, rule, severity) VALUES (org, 'mass_export', 'high');
   INSERT INTO core.billing_customers (org_id, provider_customer_id, billing_email) VALUES (org, 'cus_' || o, 'billing@' || o || '.test');
   INSERT INTO core.subscriptions (org_id, id, plan_key, status) VALUES (org, test.id(o, 'sub'), 'pro', 'active');
-  INSERT INTO core.invoices (org_id, id, subscription_id, provider_invoice_id, status, currency, subtotal_minor, total_minor)
-    VALUES (org, test.id(o, 'invoice'), test.id(o, 'sub'), 'in_' || o, 'paid', 'usd', 1000, 1000);
+  INSERT INTO core.invoices (org_id, id, subscription_id, provider_invoice_id, status, currency, subtotal_minor, total_minor, issued_at)
+    VALUES (org, test.id(o, 'invoice'), test.id(o, 'sub'), 'in_' || o, 'paid', 'usd', 1000, 1000, now());
   INSERT INTO core.payments (org_id, invoice_id, provider_payment_id, status, currency, amount_minor)
     VALUES (org, test.id(o, 'invoice'), 'pi_' || o, 'succeeded', 'usd', 1000);
   INSERT INTO core.usage_counters (org_id, metric, used) VALUES (org, 'storage_bytes', 5);
+  INSERT INTO core.usage_warnings (org_id, metric, month) VALUES (org, 'storage_bytes', '2020-01-01');
   INSERT INTO core.daily_project_stats (org_id, project_id, day) VALUES (org, prj, current_date);
   INSERT INTO core.daily_member_stats (org_id, user_id, day) VALUES (org, dev, current_date);
   INSERT INTO core.saved_reports (org_id, name, definition, created_by) VALUES (org, 'Weekly', '{}', own);

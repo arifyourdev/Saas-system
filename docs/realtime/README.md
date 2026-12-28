@@ -77,6 +77,8 @@ All start with `/v1/orgs/{orgId}`. The [API description](../api/openapi.json) ha
 | `task.status_changed` | Everyone who watches the task | No |
 | `project.added` | The person who was added | Yes |
 | `file.rejected` | Whoever uploaded a file with malware | No |
+| `billing.payment_failed`, `billing.trial_ending`, `billing.plan_ended` | Those who manage billing ([Milestone 9](../billing/README.md)) | Yes |
+| `usage.warned` | Those who can see billing | Yes |
 
 Nobody is told about their own actions, or twice about the same event. An email goes out three minutes later, only for what
 is still unread, and one email holds everything that is waiting.
@@ -166,7 +168,7 @@ thousand files, the first file of another customer still comes second, not last.
 | Duplicates | Each consumer records the event ID in the same transaction as its effect. Notifications also have a unique key of event and person |
 | Emails, which cannot share a transaction | The event claims the notifications first, then sends. A retry finds the same ones, minus what was read meanwhile, and uses the same message ID |
 | Order | Not guaranteed. Hints carry the version, and combining two keeps the higher one. Consumers read the present state where it matters |
-| Retries | Five attempts, about 1, 2, 4 and 8 seconds apart with some randomness. Then a dead letter, kept for 14 days, counted and logged |
+| Retries | Five attempts, about 1, 2, 4 and 8 seconds apart with some randomness. Then a dead letter, kept for 14 days, counted and logged. If another service says "too many requests", the event is put off, which does not count as an attempt |
 | Lost jobs | Events that a consumer has not recorded after 5 minutes are queued again |
 | Locks | Row locks in PostgreSQL, held by the transaction. No Redis locks: one that expires too early would let two through |
 

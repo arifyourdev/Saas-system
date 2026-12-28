@@ -98,7 +98,7 @@ Choose what to be notified about: ${webUrl}/orgs/${orgId}/settings/notifications
 }
 
 /** Quotes titles but never what someone wrote in a comment: email is easily forwarded and kept for years. */
-function sentence({ type, actor, task, project, status }: Notification): string {
+function sentence({ type, actor, task, project, status, plan, endsAt, metric }: Notification): string {
   const who = actor ? plainName(actor.displayName) : 'Someone';
   const what = task ? `${task.key} ${plainName(task.title)}` : plainName(project?.name ?? '');
   switch (type) {
@@ -114,11 +114,22 @@ function sentence({ type, actor, task, project, status }: Notification): string 
       return `${who} added you to the project ${what}`;
     case 'file.rejected':
       return `A file you added to ${what} was refused, because it may contain a virus`;
+    case 'billing.payment_failed':
+      return `A payment for the ${plan} plan failed. Check the payment method to keep the plan`;
+    case 'billing.trial_ending':
+      return `The free trial of the ${plan} plan ends on ${endsAt ? day.format(new Date(endsAt)) : 'its last day'}, and payment begins`;
+    case 'billing.plan_ended':
+      return `The ${plan} plan has ended. The limits of the Free plan apply now, and nothing was deleted`;
+    case 'usage.warned':
+      return `More than 80% of the ${metric === 'storage_bytes' ? 'storage' : 'AI credits of this month'} is used`;
   }
 }
 
-function link({ task, project }: Notification, orgId: string, webUrl: string): string {
+const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+
+function link({ type, task, project }: Notification, orgId: string, webUrl: string): string {
   const base = `${webUrl}/orgs/${orgId}`;
+  if (type.startsWith('billing.') || type === 'usage.warned') return `${base}/settings/billing`;
   if (task) return `${base}/tasks/${task.id}`;
   return project ? `${base}/projects/${project.id}` : base;
 }

@@ -1,2 +1,3 @@
 export { Entitlements } from './application/entitlements.js';
-export { EntitlementsModule } from './entitlements.module.js';
+export { EntitlementsModule, EntitlementsWorkerModule } from './entitlements.module.js';
+export { WarnAboutUsage } from './worker/warn-about-usage.consumer.js';

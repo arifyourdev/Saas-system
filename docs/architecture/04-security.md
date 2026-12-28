@@ -39,7 +39,7 @@ availability.
 | T5 | 1 | Lockout used to block a real user | Increasing delays instead of a hard lock; known devices are treated separately | Test |
 | T6 | 1 | Script injection through comments or names | Output encoding, sanitized Markdown, strict content security policy, no tokens in local storage | Scanner and payload tests |
 | T7 | 1 | Cross-site request forgery | APIs use bearer tokens; the refresh cookie is SameSite, checked against Origin, and limited to one path | Test |
-| T8 | 2 | Forged or replayed payment webhook | Signature check on the raw body, unique event ID, state fetched from the provider | Replay test |
+| T8 | 2 | Forged or replayed payment webhook | Signature check on the raw body, no older than 5 minutes, unique event ID, state fetched from the provider | `billing.test.ts` |
 | T9 | 3 | Malicious file | Presigned upload to quarantine, size and type checks, malware scan, served as a download from a separate domain | Test files, including EICAR |
 | T10 | 1 | Server-side request forgery through integrations or avatar URLs | No arbitrary URL fetching in version 1; outbound traffic restricted; instance metadata blocked | Configuration check |
 | T11 | 4, 5 | Prompt injection makes the agent act or leak | [AI guardrails](03-ai-architecture.md#36-guardrails): user's permissions, no external tools, approvals | Injection test set |

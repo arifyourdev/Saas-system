@@ -56,7 +56,7 @@ flowchart LR
 |---|---|---|---|
 | `app_core` | API, real-time, worker | `core` tables of one tenant; names of colleagues | Password hashes, sessions, AI transcripts, other tenants |
 | `app_identity` | Identity module only | `identity` | Tenant data |
-| `app_system` | Outbox relay, webhooks, schedules | Outbox, webhook inbox, list of organizations | Tenant content |
+| `app_system` | Outbox relay, schedules | Outbox, clean-up of the webhook inbox, list of organizations | Tenant content |
 | `app_ai` | AI service | `ai` tables of one tenant | `core` and `identity` |
 | `saas_owner` | Migrations | Owns everything, but policies still hide rows from it | |
 | `saas_maintenance`, `saas_definer` | Reviewed functions; cannot log in | Stated tables, all tenants | |

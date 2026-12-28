@@ -182,7 +182,7 @@ protection of owners, fresh proof, taking turns, and clearing cached permissions
   since the invitation already proves the address. That is best decided with the web pages in Milestone 11.
 - Members see each other's email addresses. Hiding them from some roles would need a new permission.
 - One person can own 10 open organizations. The number is a starting value in the code.
-- Closing does not cancel a subscription yet; billing arrives in Milestone 9.
+- Closing cancels the subscription at once and without a refund, since [Milestone 9](../billing/README.md).
 - The audit log can be read since [Milestone 8](../realtime/README.md).
 
 ## Checklist

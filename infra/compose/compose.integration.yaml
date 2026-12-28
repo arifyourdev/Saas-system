@@ -27,3 +27,10 @@ services:
     environment: { CLAMAV_NO_FRESHCLAMD: 'true' }
     volumes: !reset []
     ports: !override ['127.0.0.1:3311:3310']
+  # Made by Stripe from its own API description. It keeps nothing, but refuses requests that Stripe would not accept.
+  stripe-mock:
+    image: stripe/stripe-mock:latest@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ports: ['127.0.0.1:12112:12111']

@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationType } from '@saas/contracts';
+import type { NotificationType, OrgPermission } from '@saas/contracts';
 import { z } from 'zod';
 
 import type { TenantTx, Tx } from '../../../platform/database/core-db.js';
 import { appendEvent, type DomainEvent, type EventConsumer } from '../../../platform/events/event.js';
-import { whoCanOpen } from '../../access/index.js';
-import type { Details } from '../application/notification-queries.js';
+import { readHolders, whoCanOpen } from '../../access/index.js';
+import { detailsSchema, type Details } from '../application/notification-queries.js';
 import { readChannels } from '../application/preferences.js';
 
 const id = z.uuid();
@@ -25,13 +25,22 @@ const payloads = {
   'file.rejected': z.object({ projectId: id, taskId: id, actorUserId: id }),
 };
 
+/** About the organization, for those who hold a permission. The notification has the name of the event. */
+const ofOrganization = {
+  'billing.payment_failed': 'billing.manage',
+  'billing.trial_ending': 'billing.manage',
+  'billing.plan_ended': 'billing.manage',
+  'usage.warned': 'billing.read',
+} as const satisfies Partial<Record<NotificationType, OrgPermission>>;
+
 interface News {
   type: NotificationType;
   userIds: string[];
   details?: Details;
 }
 interface Occasion {
-  projectId: string;
+  /** null for what concerns the organization as a whole. */
+  projectId: string | null;
   taskId: string | null;
   /** Nobody is told about what they did themselves. */
   actorUserId: string | null;
@@ -45,7 +54,7 @@ export const notificationCreated = 'notification.created';
 @Injectable()
 export class Notify implements EventConsumer {
   readonly name = 'notify';
-  readonly eventTypes = [...Object.keys(payloads), 'comment.updated'];
+  readonly eventTypes = [...Object.keys(payloads), 'comment.updated', ...Object.keys(ofOrganization)];
 
   async handle(anyTx: Tx, event: DomainEvent): Promise<void> {
     const { orgId } = event;
@@ -57,7 +66,9 @@ export class Notify implements EventConsumer {
     for (const { type, userIds, details = {} } of occasion.news) {
       const others = [...new Set(userIds)].filter((userId) => !told.has(userId));
       // Between the event and now, someone may have left the project or the organization.
-      const readers = await whoCanOpen(tx, orgId, occasion.projectId, others);
+      const readers = occasion.projectId
+        ? await whoCanOpen(tx, orgId, occasion.projectId, others)
+        : new Set(others);
       const channels = await readChannels(tx, orgId, type, [...readers]);
       others.forEach((userId) => told.add(userId));
       const rows = channels
@@ -138,6 +149,14 @@ async function read(tx: TenantTx, orgId: string, event: DomainEvent): Promise<Oc
       const { actorUserId: uploadedBy, ...rest } = payloads[type].parse(payload);
       const news: News[] = [{ type, userIds: [uploadedBy], details: { fileId: aggregateId } }];
       return { ...rest, actorUserId: null, news };
+    }
+    case 'billing.payment_failed':
+    case 'billing.trial_ending':
+    case 'billing.plan_ended':
+    case 'usage.warned': {
+      const userIds = await readHolders(tx, orgId, ofOrganization[type]);
+      const news: News[] = [{ type, userIds, details: detailsSchema.parse(payload) }];
+      return { projectId: null, taskId: null, actorUserId: null, news };
     }
     default:
       return null;

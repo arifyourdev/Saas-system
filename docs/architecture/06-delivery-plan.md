@@ -50,17 +50,18 @@ The same policy blocks SWC, so TypeScript is compiled by `tsc`. Still to install
 
 ## 6.3 Changes to the milestone order
 
-The 14 milestones stand, with three adjustments. Leaving integration to the end is the main schedule risk
+The 14 milestones stand, with four adjustments. Leaving integration to the end is the main schedule risk
 in the original order.
 
 | Change | Reason |
 |---|---|
 | Docker Compose and CI start in Milestone 3, not 13 | Every later milestone needs a database, and tests that do not run automatically decay |
 | Tests ship inside each milestone; Milestone 12 covers load, chaos and end-to-end depth | Tenant isolation must be proven as each endpoint appears |
+| The web app, Milestone 11, comes before AI, Milestone 10 (decided 2026-12-28) | The API it needs is ready, and using it shows gaps before the AI builds on it. The AI screens come with Milestone 10 |
 | Tenant transactions and RLS arrive with Milestones 2 and 3; Milestone 5 completes settings, limits and isolation tests | Authentication and RBAC in Milestone 4 already need tenant tables |
 
 A thin web page for sign-in and one board in Milestone 7 was optional and was left out. The web app comes in
-Milestone 11 as planned.
+Milestone 11.
 
 ## 6.4 Branches and releases
 
