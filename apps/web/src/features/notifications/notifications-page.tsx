@@ -83,7 +83,7 @@ export function NotificationsPage() {
               className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel"
             >
               {list.map((item) => (
-                <Entry key={item.id} item={item} />
+                <NotificationEntry key={item.id} item={item} />
               ))}
             </ul>
           )
@@ -94,7 +94,7 @@ export function NotificationsPage() {
   );
 }
 
-function Entry({ item }: { item: Notification }) {
+export function NotificationEntry({ item }: { item: Notification }) {
   const { orgId, keys } = useOrg();
   const isNew = item.readAt === null;
   const params = { path: { orgId, notificationId: item.id } };
@@ -116,7 +116,7 @@ function Entry({ item }: { item: Notification }) {
         {item.actor ? (
           <Avatar person={item.actor} size="md" />
         ) : (
-          <span className="flex size-7 items-center justify-center rounded-full bg-hover text-ink-soft">
+          <span className="flex size-8 items-center justify-center rounded-full bg-hover text-ink-soft">
             <Bell aria-hidden className="size-4" />
           </span>
         )}

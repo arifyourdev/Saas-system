@@ -1,7 +1,10 @@
+import { clsx } from 'clsx';
 import { CalendarDays } from 'lucide-react';
 
 import { Avatar } from '@/ui/avatar';
-import { PriorityIcon, StatusIcon } from '../tasks/bits';
+import { Badge } from '@/ui/badge';
+import { Tile } from '@/ui/tile';
+import { PriorityIcon, StatusIcon, TaskMark } from '../tasks/bits';
 
 const ann = { userId: '0003', displayName: 'Ann Kowalski' };
 const ben = { userId: '0005', displayName: 'Ben Okafor' };
@@ -71,31 +74,61 @@ export function BoardPicture() {
     <div
       role="img"
       aria-label="A board with the columns To do, In progress and Done. Each card shows a task, who has it and when it is due."
-      className="overflow-hidden rounded-lg border border-line bg-panel shadow-float select-none"
+      className="overflow-hidden rounded-xl border border-line bg-page shadow-float select-none"
     >
-      <div aria-hidden className="grid grid-cols-[repeat(3,minmax(13rem,1fr))] gap-3 p-3 sm:p-4">
+      <div aria-hidden className="grid gap-3 border-b border-line px-4 pt-4 sm:px-5">
+        <div className="flex items-center gap-3">
+          <Tile id="0006" text="WEB" size="md" />
+          <span className="text-lg font-semibold tracking-tight whitespace-nowrap">Website relaunch</span>
+          <span className="max-sm:hidden">
+            <Badge tone="brand">Active</Badge>
+          </span>
+          <span className="ml-auto flex -space-x-1">
+            {[ann, ben, chloe].map((person) => (
+              <span key={person.userId} className="rounded-full ring-2 ring-page">
+                <Avatar person={person} size="md" />
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="flex gap-5 text-ink-soft">
+          {['Summary', 'Board', 'List', 'Milestones'].map((tab) => (
+            <span
+              key={tab}
+              className={clsx(
+                'pb-2 font-medium',
+                tab === 'Board' && 'border-b-2 border-brand-ink text-brand-ink',
+              )}
+            >
+              {tab}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div aria-hidden className="grid grid-cols-[repeat(3,minmax(13rem,1fr))] gap-3 p-3 sm:p-5">
         {columns.map(({ name, category, cards }) => (
           <div key={name} className="grid content-start gap-2 rounded-lg bg-sunken p-2">
             <p className="flex items-center gap-2 px-1.5 py-1 font-medium">
               <StatusIcon category={category} />
               {name}
-              <span className="font-normal text-ink-soft">{cards.length}</span>
+              <span className="rounded-sm bg-hover px-1.5 text-xs leading-5 text-ink-soft">
+                {cards.length}
+              </span>
             </p>
             {cards.map(({ key, title, priority, due, person }) => (
-              <div key={key} className="grid gap-3 rounded-md border border-line bg-panel p-3">
+              <div key={key} className="grid gap-2.5 rounded-md bg-panel p-3 shadow-card">
                 <p className="font-medium text-pretty">{title}</p>
-                <div className="flex items-center gap-3 text-[0.8125rem] text-ink-soft">
-                  <span className="font-mono text-xs whitespace-nowrap">{key}</span>
-                  <PriorityIcon priority={priority} />
-                  {due ? (
-                    <span className="flex items-center gap-1 whitespace-nowrap">
-                      <CalendarDays className="size-3.5" />
-                      {due}
-                    </span>
-                  ) : null}
-                  <span className="ml-auto">
-                    <Avatar person={person} />
+                {due ? (
+                  <span className="flex h-5 w-fit items-center gap-1 rounded-sm border border-line px-1 text-xs whitespace-nowrap text-ink-soft">
+                    <CalendarDays className="size-3.5" />
+                    {due}
                   </span>
+                ) : null}
+                <div className="flex items-center gap-2 text-xs font-medium text-ink-soft">
+                  <TaskMark subtask={false} />
+                  <span className="mr-auto whitespace-nowrap">{key}</span>
+                  <PriorityIcon priority={priority} />
+                  <Avatar person={person} />
                 </div>
               </div>
             ))}

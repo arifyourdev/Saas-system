@@ -288,4 +288,4 @@ is right.
 - [x] Pages for conversations, suggestions, usage and settings, usable by keyboard and on a phone
 - [x] The migration was rolled back and applied again
 - [ ] Evaluation with the real model (costs about one dollar for three rounds)
-- [ ] Milestone 10 approved
+- [x] Milestone 10 approved, 2026-12-28

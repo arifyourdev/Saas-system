@@ -197,6 +197,29 @@ export const boardSchema = z
   .meta({ id: 'Board' });
 export type Board = z.infer<typeof boardSchema>;
 
+const count = z.number().int();
+export const projectSummarySchema = z
+  .object({
+    tasks: z.object({
+      open: count,
+      closed: count,
+      overdue: count,
+      /** Open, and due today or in the next seven days. */
+      dueSoon: count,
+      unassigned: count,
+    }),
+    /** From left to right on the board. */
+    statuses: z.array(z.object({ status: workflowStatusSchema, total: count })),
+    /** Open tasks, the most urgent first. */
+    priorities: z.array(z.object({ priority: z.enum(taskPriorities), open: count })),
+    /** Those with the most open tasks. */
+    people: z.array(z.object({ person: personSchema, open: count, overdue: count })),
+    /** The last eight weeks, each ending on the weekday of today, the oldest first. */
+    weeks: z.array(z.object({ from: date, to: date, created: count, finished: count })),
+  })
+  .meta({ id: 'ProjectSummary' });
+export type ProjectSummary = z.infer<typeof projectSummarySchema>;
+
 export const taskActivitySchema = z
   .object({
     id: z.uuid(),
@@ -213,3 +236,12 @@ export type TaskActivity = z.infer<typeof taskActivitySchema>;
 export const taskActivityListSchema = z
   .object({ data: z.array(taskActivitySchema), nextCursor: z.string().nullable() })
   .meta({ id: 'TaskActivityList' });
+
+/** What happened in a whole project. Entries about deleted tasks are left out. */
+export const projectActivitySchema = taskActivitySchema
+  .extend({ task: z.object({ id: z.uuid(), key: z.string(), title: z.string() }) })
+  .meta({ id: 'ProjectActivity' });
+export type ProjectActivity = z.infer<typeof projectActivitySchema>;
+export const projectActivityListSchema = z
+  .object({ data: z.array(projectActivitySchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'ProjectActivityList' });

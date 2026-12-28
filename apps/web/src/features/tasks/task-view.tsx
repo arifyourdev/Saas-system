@@ -15,6 +15,7 @@ import { Confirm, useOpen } from '@/ui/dialog';
 import { Loaded, Skeleton } from '@/ui/loaded';
 import { Menu, MenuItem } from '@/ui/menu';
 import { Notice } from '@/ui/notice';
+import { Tile } from '@/ui/tile';
 import { useOrg } from '../org/org-context';
 import { mayIn } from '../projects/may';
 import { useProject } from '../projects/queries';
@@ -24,6 +25,7 @@ import { TaskActivityList } from './task-activity';
 import { TaskComments } from './task-comments';
 import { TaskFiles } from './task-files';
 import { Dependencies, Subtasks } from './task-links';
+import { TaskKey } from './bits';
 import { TaskProperties } from './task-properties';
 import { TaskDescription, TaskTitle } from './task-text';
 
@@ -65,13 +67,14 @@ function Content({ task, heading, controls, onGone }: { task: TaskDetail } & Omi
         <div className="flex flex-wrap items-center justify-between gap-2">
           <nav
             aria-label="Where this task belongs"
-            className="flex min-w-0 flex-wrap items-center gap-x-2 text-ink-soft"
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-ink-soft"
           >
             <Link
               href={`/orgs/${orgId}/projects/${task.projectId}`}
-              className="truncate rounded-sm hover:underline"
+              className="flex min-w-0 items-center gap-2 rounded-sm hover:underline"
             >
-              {project.data?.name ?? 'Project'}
+              {project.data ? <Tile id={project.data.id} text={project.data.key} size="xs" /> : null}
+              <span className="truncate">{project.data?.name ?? 'Project'}</span>
             </Link>
             {task.parentId && parent.data ? (
               <>
@@ -85,7 +88,7 @@ function Content({ task, heading, controls, onGone }: { task: TaskDetail } & Omi
               </>
             ) : null}
             <span aria-hidden>/</span>
-            <span className="font-mono text-[0.8125rem]">{task.key}</span>
+            <TaskKey task={task} />
           </nav>
           <div className="flex items-center gap-1">
             <Actions task={task} mayDelete={may('task.delete')} onGone={onGone} />
@@ -97,18 +100,19 @@ function Content({ task, heading, controls, onGone }: { task: TaskDetail } & Omi
           <Notice>This project is archived. Its tasks can be read but not changed.</Notice>
         ) : null}
         {task.openBlockers > 0 ? (
-          <p className="flex items-center gap-2 text-warn">
+          <p className="flex w-fit items-center gap-2 rounded-md bg-warn-wash px-2.5 py-1.5 font-medium text-warn">
             <OctagonAlert aria-hidden className="size-4" />
             Waits for {plural(task.openBlockers, 'other task')}
           </p>
         ) : null}
       </header>
-      <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_17rem] @3xl:gap-10">
+      <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:gap-10">
         <div className="@3xl:order-last">
           <TaskProperties task={task} may={may} />
         </div>
         <div className="grid min-w-0 content-start gap-7">
-          <section aria-label="Description">
+          <section className="grid gap-2">
+            <h2 className="font-semibold">Description</h2>
             <TaskDescription task={task} fixed={fixed} />
           </section>
           {task.parentId === null ? <Subtasks task={task} mayAdd={may('task.create')} /> : null}
@@ -123,7 +127,7 @@ function Content({ task, heading, controls, onGone }: { task: TaskDetail } & Omi
                 <Tabs.Tab
                   key={value}
                   value={value}
-                  className="-mb-px border-b-2 border-transparent px-2.5 py-2 font-medium text-ink-soft hover:text-ink data-active:border-brand-ink data-active:text-ink"
+                  className="-mb-px border-b-2 border-transparent px-2.5 py-2 font-medium text-ink-soft hover:text-ink data-active:border-brand-ink data-active:text-brand-ink"
                 >
                   {name}
                 </Tabs.Tab>

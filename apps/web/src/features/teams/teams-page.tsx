@@ -1,6 +1,7 @@
 'use client';
 
 import { createTeamSchema, updateTeamSchema, type Team } from '@saas/contracts';
+import { clsx } from 'clsx';
 import { Plus, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,6 +13,7 @@ import { useList } from '@/api/use-list';
 import { plural } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { Button } from '@/ui/button';
+import { colorOf } from '@/ui/color-of';
 import { Dialog, useOpen } from '@/ui/dialog';
 import { TextAreaField, TextField } from '@/ui/field';
 import { Form } from '@/ui/form';
@@ -59,7 +61,15 @@ export function TeamsPage() {
                       href={`/orgs/${orgId}/teams/${id}`}
                       className="flex min-h-14 items-center gap-3 px-4 py-2 -outline-offset-2 hover:bg-hover"
                     >
-                      <UsersRound aria-hidden className="size-4.5 shrink-0 text-ink-soft" />
+                      <span
+                        aria-hidden
+                        className={clsx(
+                          'grid size-9 shrink-0 place-items-center rounded-lg text-white',
+                          colorOf(id),
+                        )}
+                      >
+                        <UsersRound className="size-4.5" />
+                      </span>
                       <span className="grid min-w-0 flex-1">
                         <span className="truncate font-medium">{name}</span>
                         {description ? <span className="truncate text-ink-soft">{description}</span> : null}

@@ -13,7 +13,7 @@ import { describeLimits, yearlySaving } from '@/features/billing/plan-text';
 import { describeNotification, notificationPath } from '@/features/notifications/notification-text';
 import { describeAction, describeDetails } from '@/features/settings/audit-text';
 import { describeActivity } from '@/features/tasks/activity-text';
-import { readFilters, toTaskQuery, withFilters } from '@/features/tasks/filters';
+import { groupByDue, readFilters, toTaskQuery, withFilters } from '@/features/tasks/filters';
 import { insertMention, mentionAt, stillMentioned } from '@/features/tasks/mentions';
 import { contentSecurityPolicy } from '@/lib/content-security-policy';
 import { explain } from '@/lib/explain';
@@ -79,6 +79,19 @@ describe('filters', () => {
       dueTo: '2030-03-05',
     });
     expect(toTaskQuery({ q: 'grid', sort: 'due' }, '2030-01-31').sort).toBeUndefined();
+  });
+  it('sort dates by how pressing they are, and leave out what is empty', () => {
+    const due = (...days: (string | null)[]) => days.map((dueDate) => ({ dueDate }));
+    expect(
+      groupByDue(due('2030-01-30', '2030-01-31', '2030-02-01', '2030-02-07', '2030-02-08'), '2030-01-31'),
+    ).toEqual([
+      { group: 'overdue', tasks: due('2030-01-30') },
+      { group: 'today', tasks: due('2030-01-31') },
+      { group: 'week', tasks: due('2030-02-01', '2030-02-07') },
+      { group: 'later', tasks: due('2030-02-08') },
+    ]);
+    expect(groupByDue(due(null), '2030-01-31')).toEqual([{ group: 'later', tasks: due(null) }]);
+    expect(groupByDue([], '2030-01-31')).toEqual([]);
   });
 });
 

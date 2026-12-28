@@ -42,7 +42,7 @@ export function PresenceList({ projectId }: { projectId: string }) {
   );
   if (others.length === 0) return null;
   return (
-    <ul aria-label="Also here now" className="flex items-center -space-x-1.5">
+    <ul aria-label="Also here now" className="flex items-center -space-x-1 max-sm:hidden">
       {others.slice(0, shown).map((userId) => (
         <li key={userId} className="rounded-full ring-2 ring-panel">
           <Here userId={userId} />

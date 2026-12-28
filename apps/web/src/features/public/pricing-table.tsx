@@ -11,7 +11,7 @@ export function PricingTable({ plans }: { plans: Plan[] }) {
   return (
     <div className="grid gap-5">
       {plans.some(({ prices }) => prices.length > 0) ? (
-        <div className="flex">
+        <div className="flex justify-center">
           <IntervalSwitch plans={plans} value={interval} onChange={setInterval} />
         </div>
       ) : null}

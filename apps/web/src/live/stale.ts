@@ -10,7 +10,7 @@ const stale: Record<HintType, (org: Org, hint: Hint) => QueryKey[]> = {
   'task.created': (org, hint) => [...inProject(org, hint), org.tasks, ...inTask(org, hint)],
   'task.deleted': (org, hint) => [...inProject(org, hint), org.tasks, ...inTask(org, hint)],
   'task.updated': (org, hint) => [
-    ...(hint.projectId ? [org.project(hint.projectId).board] : []),
+    ...(hint.projectId ? [org.project(hint.projectId).board, ...overview(org, hint)] : []),
     org.tasks,
     ...inTask(org, hint),
     // Finishing a task changes the counts of its project, its milestone, and the tasks that wait for it.
@@ -28,6 +28,7 @@ const stale: Record<HintType, (org: Org, hint: Hint) => QueryKey[]> = {
   'milestone.deleted': (org, hint) => [...milestones(org, hint), org.tasks, org.anyTask],
   'workflow.changed': (org, hint) => [
     ...(hint.projectId ? [org.project(hint.projectId).statuses, org.project(hint.projectId).board] : []),
+    ...overview(org, hint),
     org.tasks,
   ],
   'project.updated': (org, hint) => [...detail(org, hint), org.projects],
@@ -54,7 +55,11 @@ export function staleAfter(hint: Hint): QueryKey[] {
 function inProject(org: Org, { projectId }: Hint): QueryKey[] {
   if (!projectId) return [];
   const { board, detail, milestones } = org.project(projectId);
-  return [board, detail, milestones];
+  return [board, detail, milestones, ...overview(org, { projectId })];
+}
+/** The counts and the latest changes on the page Summary. */
+function overview(org: Org, { projectId }: Pick<Hint, 'projectId'>): QueryKey[] {
+  return projectId ? [org.project(projectId).summary, org.project(projectId).activity] : [];
 }
 function inTask(org: Org, { taskId }: Hint): QueryKey[] {
   return taskId ? [org.task(taskId).detail, org.task(taskId).activity] : [];

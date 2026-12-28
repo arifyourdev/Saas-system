@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { ArrowRight, ListChecks } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { formatDay, formatNumber } from '@/lib/format';
@@ -54,9 +54,9 @@ export function AssistantStartPage() {
           }}
         />
       </Composer>
-      <section className="grid gap-2">
+      <section className="grid gap-3">
         <h2 className="font-semibold">Or let it prepare something</h2>
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="grid gap-3 sm:grid-cols-2">
           <Offer
             name={featureNames.next_actions}
             description="Your open tasks in the order that makes sense, and why."
@@ -106,14 +106,18 @@ function Offer({ name, description, icon, disabled, onClick }: OfferProps) {
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left -outline-offset-2 hover:bg-hover disabled:opacity-60 sm:px-4 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-ink-soft"
+        className="flex h-full w-full items-start gap-3 rounded-xl border border-line bg-panel p-3.5 text-left transition-shadow duration-150 hover:shadow-lift disabled:opacity-60"
       >
-        {icon}
+        <span
+          aria-hidden
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-wash text-brand-ink [&_svg]:size-4.5"
+        >
+          {icon}
+        </span>
         <span className="grid min-w-0 flex-1">
           <span className="font-medium">{name}</span>
-          <span className="text-pretty text-ink-soft">{description}</span>
+          <span className="text-[0.8125rem] text-pretty text-ink-soft">{description}</span>
         </span>
-        <ArrowRight aria-hidden />
       </button>
     </li>
   );

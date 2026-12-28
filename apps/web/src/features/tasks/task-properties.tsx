@@ -1,6 +1,12 @@
 'use client';
 
-import { taskPriorities, updateTaskSchema, type ProjectPermission, type TaskDetail } from '@saas/contracts';
+import {
+  taskPriorities,
+  updateTaskSchema,
+  type ProjectPermission,
+  type StatusCategory,
+  type TaskDetail,
+} from '@saas/contracts';
 import { useState, type ReactNode } from 'react';
 
 import { ok } from '@/api/client';
@@ -13,6 +19,7 @@ import { useOrg } from '@/features/org/org-context';
 import { useServices } from '@/services';
 import { Picker, type Option } from '@/ui/picker';
 import { PersonName } from '@/ui/avatar';
+import { Ago } from '@/ui/time';
 import { isClosed, LabelChips, LabelDot, PriorityIcon, priorityNames, StatusIcon } from './bits';
 import { useTaskCache } from './cache';
 import { useEditTask, useMoveTask } from './queries';
@@ -35,6 +42,9 @@ export function TaskProperties({
     label: name,
     mark: <StatusIcon category={category} />,
   }));
+  const wanted = move.isPending ? move.variables.statusId : task.status.id;
+  // The new one shows at once, before the server has answered.
+  const status = statuses.data?.find(({ id }) => id === wanted) ?? task.status;
   const milestoneOptions: Option[] = [
     { value: 'none', label: 'No milestone' },
     ...(milestones.data ?? [])
@@ -46,105 +56,123 @@ export function TaskProperties({
       })),
   ];
   return (
-    <dl className="grid content-start gap-y-1 @lg:grid-cols-2 @lg:gap-x-4 @3xl:grid-cols-1">
-      <Property name="Status">
-        <Picker
-          label="Status"
-          look="plain"
-          disabled={fixed}
-          options={statusOptions}
-          value={move.isPending ? move.variables.statusId : task.status.id}
-          onChange={(statusId) => {
-            if (statusId !== task.status.id) move.mutate({ taskId: task.id, statusId });
-          }}
-        />
-      </Property>
-      <Property name="Assignee">
-        <PersonPicker
-          label="Assignee"
-          look="plain"
-          disabled={!may('task.assign')}
-          value={task.assignee}
-          onChange={(assignee) => {
-            edit.mutate({ change: { assigneeUserId: assignee?.userId ?? null }, look: { assignee } });
-          }}
-        />
-      </Property>
-      <Property name="Priority">
-        <Picker
-          label="Priority"
-          look="plain"
-          disabled={fixed}
-          options={taskPriorities.toReversed().map((priority) => ({
-            value: priority,
-            label: priorityNames[priority],
-            mark: <PriorityIcon priority={priority} />,
-          }))}
-          value={task.priority}
-          onChange={(value) => {
-            const priority = taskPriorities.find((name) => name === value);
-            if (priority) edit.mutate({ change: { priority } });
-          }}
-        />
-      </Property>
-      <Property name="Labels">
-        <TaskLabels task={task} fixed={fixed} />
-      </Property>
-      <Property name="Milestone">
-        <Picker
-          label="Milestone"
-          look="plain"
-          disabled={fixed}
-          options={milestoneOptions}
-          value={task.milestoneId ?? 'none'}
-          onChange={(value) => {
-            edit.mutate({ change: { milestoneId: value === 'none' ? null : value } });
-          }}
-        />
-      </Property>
-      <Property name="Due">
-        <DayField
-          label="Due"
-          day={task.dueDate}
-          fixed={fixed}
-          warn={!isClosed(task.status.category)}
-          onChange={(dueDate) => {
-            edit.mutate({ change: { dueDate } });
-          }}
-        />
-      </Property>
-      <Property name="Start">
-        <DayField
-          label="Start"
-          day={task.startDate}
-          fixed={fixed}
-          onChange={(startDate) => {
-            edit.mutate({ change: { startDate } });
-          }}
-        />
-      </Property>
-      <Property name="Estimate">
-        <EstimateField
-          key={task.estimate}
-          estimate={task.estimate}
-          fixed={fixed}
-          onChange={(estimate) => {
-            edit.mutate({ change: { estimate } });
-          }}
-        />
-      </Property>
-      <Property name="Created by">
-        <span className="flex min-h-8 items-center px-2">
-          <PersonName person={task.createdBy} />
-        </span>
-      </Property>
-    </dl>
+    <div className="grid content-start gap-3">
+      <Picker
+        label="Status"
+        look="status"
+        className={statusLooks[status.category]}
+        disabled={fixed}
+        options={statusOptions}
+        value={status.id}
+        onChange={(statusId) => {
+          if (statusId !== task.status.id) move.mutate({ taskId: task.id, statusId });
+        }}
+      >
+        <span className="truncate">{status.name}</span>
+      </Picker>
+      <section className="rounded-lg border border-line">
+        <h2 className="border-b border-line px-4 py-2.5 font-semibold">Details</h2>
+        <dl className="grid gap-y-1 px-4 py-2.5 @lg:grid-cols-2 @lg:gap-x-4 @3xl:grid-cols-1">
+          <Property name="Assignee">
+            <PersonPicker
+              label="Assignee"
+              look="plain"
+              disabled={!may('task.assign')}
+              value={task.assignee}
+              onChange={(assignee) => {
+                edit.mutate({ change: { assigneeUserId: assignee?.userId ?? null }, look: { assignee } });
+              }}
+            />
+          </Property>
+          <Property name="Priority">
+            <Picker
+              label="Priority"
+              look="plain"
+              disabled={fixed}
+              options={taskPriorities.toReversed().map((priority) => ({
+                value: priority,
+                label: priorityNames[priority],
+                mark: <PriorityIcon priority={priority} />,
+              }))}
+              value={task.priority}
+              onChange={(value) => {
+                const priority = taskPriorities.find((name) => name === value);
+                if (priority) edit.mutate({ change: { priority } });
+              }}
+            />
+          </Property>
+          <Property name="Labels">
+            <TaskLabels task={task} fixed={fixed} />
+          </Property>
+          <Property name="Milestone">
+            <Picker
+              label="Milestone"
+              look="plain"
+              disabled={fixed}
+              options={milestoneOptions}
+              value={task.milestoneId ?? 'none'}
+              onChange={(value) => {
+                edit.mutate({ change: { milestoneId: value === 'none' ? null : value } });
+              }}
+            />
+          </Property>
+          <Property name="Due">
+            <DayField
+              label="Due"
+              day={task.dueDate}
+              fixed={fixed}
+              warn={!isClosed(task.status.category)}
+              onChange={(dueDate) => {
+                edit.mutate({ change: { dueDate } });
+              }}
+            />
+          </Property>
+          <Property name="Start">
+            <DayField
+              label="Start"
+              day={task.startDate}
+              fixed={fixed}
+              onChange={(startDate) => {
+                edit.mutate({ change: { startDate } });
+              }}
+            />
+          </Property>
+          <Property name="Estimate">
+            <EstimateField
+              key={task.estimate}
+              estimate={task.estimate}
+              fixed={fixed}
+              onChange={(estimate) => {
+                edit.mutate({ change: { estimate } });
+              }}
+            />
+          </Property>
+          <Property name="Created by">
+            <span className="flex min-h-8 items-center px-2">
+              <PersonName person={task.createdBy} />
+            </span>
+          </Property>
+        </dl>
+      </section>
+      <p className="px-1 text-[0.8125rem] text-ink-soft">
+        Created <Ago at={task.createdAt} />, changed <Ago at={task.updatedAt} />
+      </p>
+    </div>
   );
 }
 
+/** As strong as a button, because it is what people change most. */
+const statusLooks: Record<StatusCategory, string> = {
+  backlog: 'bg-hover text-ink',
+  todo: 'bg-hover text-ink',
+  in_progress: 'bg-brand text-white',
+  done: 'bg-good text-panel',
+  cancelled: 'bg-hover text-ink-soft',
+};
+
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start">
+    <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start">
       <dt className="flex min-h-8 items-center text-ink-soft pointer-coarse:min-h-10">{name}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>

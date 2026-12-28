@@ -13,7 +13,7 @@ export function TaskPage({ taskId }: { taskId: string }) {
   const router = useRouter();
   const { data } = useTask(taskId);
   return (
-    <div className="mx-auto max-w-5xl bg-panel px-4 py-5 sm:my-6 sm:rounded-lg sm:border sm:border-line sm:p-7">
+    <div className="mx-auto max-w-6xl px-4 py-5 sm:px-8 sm:py-6">
       <Title text={data ? `${data.key} ${data.title}` : undefined} />
       {data ? <Look projectId={data.projectId} taskId={taskId} /> : null}
       <TaskView

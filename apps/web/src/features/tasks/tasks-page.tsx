@@ -1,13 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Bot } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 import { ok } from '@/api/client';
 import { useApi } from '@/services';
 import { Button } from '@/ui/button';
 import { Page } from '@/ui/page';
 import { Picker } from '@/ui/picker';
+import { Tile } from '@/ui/tile';
 import { useCanAsk, useStart } from '../assistant/queries';
 import { useOrg } from '../org/org-context';
 import { FilterBar } from './filter-bar';
@@ -46,7 +47,7 @@ export function TasksPage() {
           onOpen={open}
           empty={
             <NoTasks filtered={Object.keys(narrowing).length > 0}>
-              Tasks are created inside a project. Open one and choose New task.
+              Tasks are created inside a project. Add one with Create.
             </NoTasks>
           }
         />
@@ -68,7 +69,7 @@ function AskInstead({ question, projectId }: { question: string; projectId: stri
         ask.mutate({ feature: 'search', text: question, ...(projectId && { projectId }) });
       }}
     >
-      <Bot aria-hidden />
+      <Sparkles aria-hidden />
       Ask the assistant
     </Button>
   );
@@ -92,16 +93,21 @@ function ProjectFilter() {
       label="Project"
       look="filter"
       searchable
+      active={projectId !== undefined}
       value={projectId ?? any}
       options={[
         { value: any, label: 'Any project' },
-        ...list.map(({ id, name, key }) => ({ value: id, label: name, hint: key })),
+        ...list.map(({ id, name, key }) => ({
+          value: id,
+          label: name,
+          mark: <Tile id={id} text={key} />,
+        })),
       ]}
       onChange={(value) => {
         change({ projectId: value === any ? null : value });
       }}
     >
-      <span className={projectId ? 'truncate font-medium' : ''}>
+      <span className="truncate">
         {projectId ? (list.find(({ id }) => id === projectId)?.name ?? 'One project') : 'Project'}
       </span>
     </Picker>

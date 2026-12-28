@@ -20,7 +20,7 @@ export function useProject(projectId: string, enabled = true) {
 }
 
 /** Enough to name most of the projects in a long list with one request. */
-export function useFirstProjects() {
+export function useFirstProjects(enabled = true) {
   const api = useApi();
   const { orgId, keys } = useOrg();
   return useQuery({
@@ -28,6 +28,7 @@ export function useFirstProjects() {
     queryFn: async () =>
       (await ok(api.GET('/v1/orgs/{orgId}/projects', { params: { path: { orgId }, query: { limit: 100 } } })))
         .data,
+    enabled,
     staleTime: 5 * 60_000,
   });
 }

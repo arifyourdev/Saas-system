@@ -22,7 +22,7 @@ export function TaskTitle({
   const edit = useEditTask(task.id);
   const [text, setText] = useState<string | null>(null);
   const Heading = level;
-  const size = 'text-xl leading-snug font-semibold tracking-tight wrap-anywhere';
+  const size = 'text-2xl leading-snug font-semibold tracking-tight wrap-anywhere';
   if (fixed) return <Heading className={size}>{task.title}</Heading>;
   const save = () => {
     const result = updateTaskSchema.shape.title.safeParse(text?.replaceAll(/\s+/g, ' '));

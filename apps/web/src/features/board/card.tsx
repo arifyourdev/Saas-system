@@ -6,7 +6,9 @@ import type { MouseEvent, ReactNode } from 'react';
 import { Avatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/button';
 import { Menu, MenuGroup, MenuItem } from '@/ui/menu';
-import { DueDay, isClosed, LabelChips, PriorityIcon, StatusIcon } from '../tasks/bits';
+import { DueDay, isClosed, LabelChips, PriorityIcon, StatusIcon, TaskKey } from '../tasks/bits';
+
+const factClass = 'inline-flex h-5 items-center gap-1 rounded-sm border border-line px-1';
 
 interface CardProps {
   task: Task;
@@ -31,13 +33,13 @@ export function Card({
   onOpen,
   menu,
 }: CardProps) {
-  const { key, title, priority, assignee, dueDate, subtasks, openBlockers, status, labelIds } = task;
+  const { title, priority, assignee, dueDate, subtasks, openBlockers, status, labelIds } = task;
   return (
     <div
       className={clsx(
-        'group relative grid gap-2 rounded-md border bg-panel p-3 shadow-card',
-        open ? 'border-brand-ink' : 'border-line hover:border-line-strong/70',
-        lifted && 'rotate-1 cursor-grabbing shadow-float',
+        'group relative grid gap-2.5 rounded-md bg-panel p-3 transition-shadow duration-100',
+        open && 'outline-2 outline-brand-ink',
+        lifted ? 'rotate-2 cursor-grabbing shadow-float' : 'shadow-card hover:shadow-lift',
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -61,31 +63,41 @@ export function Card({
           <LabelChips ids={labelIds} labels={labels} />
         </div>
       ) : null}
-      <div className="flex min-h-5.5 flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-ink-soft">
-        <span className="font-mono text-xs">{key}</span>
-        {task.parentId ? (
-          <span className="inline-flex items-center gap-1" title="Part of a larger task">
-            <CornerLeftUp aria-hidden className="size-3.5" />
-            <span className="sr-only">Part of</span>
-            <span className="font-mono text-xs">{parentKey ?? 'a larger task'}</span>
-          </span>
-        ) : null}
-        {priority === 'none' ? null : <PriorityIcon priority={priority} alone />}
-        {dueDate ? <DueDay day={dueDate} closed={isClosed(status.category)} /> : null}
-        {subtasks.total > 0 ? (
-          <span className="inline-flex items-center gap-1" title="Finished subtasks">
-            <ListTree aria-hidden className="size-3.5" />
-            <span className="sr-only">Subtasks:</span>
-            {subtasks.closed}/{subtasks.total}
-          </span>
-        ) : null}
-        {openBlockers > 0 ? (
-          <span className="text-warn" title={`Waits for ${openBlockers} other`}>
-            <OctagonAlert aria-hidden className="size-3.5" />
-            <span className="sr-only">Waits for {openBlockers} other</span>
-          </span>
-        ) : null}
-        <span className="ml-auto">{assignee ? <Avatar person={assignee} alone /> : null}</span>
+      {dueDate || task.parentId || subtasks.total > 0 || openBlockers > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">
+          {dueDate ? <DueDay day={dueDate} closed={isClosed(status.category)} chip /> : null}
+          {subtasks.total > 0 ? (
+            <span className={factClass} title="Finished subtasks">
+              <ListTree aria-hidden className="size-3.5" />
+              <span className="sr-only">Subtasks:</span>
+              {subtasks.closed}/{subtasks.total}
+            </span>
+          ) : null}
+          {task.parentId ? (
+            <span className={factClass} title="Part of a larger task">
+              <CornerLeftUp aria-hidden className="size-3.5" />
+              <span className="sr-only">Part of</span>
+              {parentKey ?? 'a larger task'}
+            </span>
+          ) : null}
+          {openBlockers > 0 ? (
+            <span
+              className={clsx(factClass, 'border-warn/40 bg-warn-wash font-medium text-warn')}
+              title={`Waits for ${openBlockers} other`}
+            >
+              <OctagonAlert aria-hidden className="size-3.5" />
+              <span className="sr-only">Waits for {openBlockers} other</span>
+              <span aria-hidden>Waits</span>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="flex min-h-6 items-center gap-2">
+        <TaskKey task={task} />
+        <span className="ml-auto flex items-center gap-2">
+          {priority === 'none' ? null : <PriorityIcon priority={priority} alone />}
+          {assignee ? <Avatar person={assignee} alone /> : null}
+        </span>
       </div>
     </div>
   );

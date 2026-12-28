@@ -267,6 +267,15 @@ describe('hints', () => {
     expect(JSON.stringify(finished)).toContain('milestones');
   });
 
+  it('about any change to a task reach the summary of its project', () => {
+    // A new priority, person or date changes a chart there, and everything shows as recent activity.
+    for (const type of ['task.created', 'task.updated', 'task.deleted', 'workflow.changed'] as const) {
+      const stale = staleAfter(hint(type, { changed: ['priority'] }));
+      expect(stale, type).toContainEqual(['org', orgId, 'project', projectId, 'summary']);
+      expect(stale, type).toContainEqual(['org', orgId, 'project', projectId, 'activity']);
+    }
+  });
+
   it('about a change this tab made itself are ignored, and later ones are not', () => {
     const known = new KnownVersions();
     known.saw({ id: uuid(5), version: 3 });

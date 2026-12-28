@@ -143,6 +143,8 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
     'GET /v1/orgs/{orgId}/projects/{projectId}/statuses',
     'DELETE /v1/orgs/{orgId}/projects/{projectId}/statuses/{statusId}',
     'GET /v1/orgs/{orgId}/projects/{projectId}/board',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/summary',
+    'GET /v1/orgs/{orgId}/projects/{projectId}/activity',
     'GET /v1/orgs/{orgId}/labels',
     'GET /v1/orgs/{orgId}/tasks',
     'GET /v1/orgs/{orgId}/tasks/{taskId}',

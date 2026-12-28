@@ -2,17 +2,9 @@ import type { Person } from '@saas/contracts';
 import { clsx } from 'clsx';
 import { UserRound } from 'lucide-react';
 
-/** Six quiet colors, each readable with its own dark or light text. The person decides which, so it never changes. */
-const colors = [
-  'bg-[light-dark(oklch(90%_0.05_255),oklch(38%_0.08_258))]',
-  'bg-[light-dark(oklch(90%_0.05_160),oklch(38%_0.06_160))]',
-  'bg-[light-dark(oklch(91%_0.06_80),oklch(39%_0.06_75))]',
-  'bg-[light-dark(oklch(90%_0.05_20),oklch(39%_0.08_20))]',
-  'bg-[light-dark(oklch(90%_0.05_310),oklch(39%_0.08_310))]',
-  'bg-[light-dark(oklch(90%_0.05_205),oklch(38%_0.06_210))]',
-];
+import { colorOf } from './color-of';
 
-const sizes = { sm: 'size-5.5 text-[0.625rem]', md: 'size-7 text-[0.6875rem]', lg: 'size-10 text-sm' };
+const sizes = { sm: 'size-6 text-[0.625rem]', md: 'size-8 text-xs', lg: 'size-10 text-sm' };
 
 /** Decoration next to a name, or with `alone` the name itself. */
 export function Avatar({
@@ -38,14 +30,7 @@ export function Avatar({
     );
   }
   return (
-    <span
-      {...words}
-      className={clsx(
-        shape,
-        'text-ink',
-        colors[Number.parseInt(person.userId.slice(-4), 16) % colors.length],
-      )}
-    >
+    <span {...words} className={clsx(shape, 'text-white', colorOf(person.userId))}>
       {initials(name)}
     </span>
   );

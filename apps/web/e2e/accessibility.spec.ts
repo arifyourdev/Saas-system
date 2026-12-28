@@ -62,6 +62,7 @@ for (const [name, options] of Object.entries(looks)) {
         path,
         `${path}/tasks`,
         `${path}/projects`,
+        `${project}/summary`,
         `${project}/board`,
         `${project}/board?task=${taskId}`,
         `${project}/list`,
@@ -146,7 +147,7 @@ for (const [name, options] of Object.entries(looks)) {
       const page = await open(olivia, options);
       for (const at of ['/orgs', '/account/profile', '/account/security']) await check(page, at);
       for (const [at, button] of [
-        [board, 'New task'],
+        [board, 'Create a task'],
         [`${path}/members`, 'Invite'],
         [`${path}/projects`, 'New project'],
         [`${path}/settings/roles`, 'New role'],
@@ -156,6 +157,17 @@ for (const [name, options] of Object.entries(looks)) {
         await expect(page.getByRole('dialog')).toBeVisible();
         await expectAccessible(page);
       }
+      await page.getByRole('dialog').press('Escape');
+      await page.getByRole('combobox', { name: 'Search tasks' }).fill('pictures');
+      await expect(page.getByRole('option', { name: /Pictures load twice/ })).toBeVisible();
+      await expectAccessible(page, '[role="search"]');
+      await expectAccessible(page, '[role="presentation"]:has([role="listbox"])');
+      // While matches show, a screen reader hears only the field and the list. The rest comes back with the next Tab.
+      await expect(page.getByRole('main')).toHaveCount(0);
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await expectAccessible(page);
       await page.goto(board);
       await page.getByRole('combobox', { name: 'Assignee' }).click();
       await expect(page.getByRole('option', { name: 'Ann Kowalski' })).toBeVisible();

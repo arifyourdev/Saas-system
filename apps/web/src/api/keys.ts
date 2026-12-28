@@ -36,6 +36,8 @@ export const keys = {
           statuses: project('statuses'),
           milestones: project('milestones'),
           people: project('people'),
+          summary: project('summary'),
+          activity: project('activity'),
         };
       },
       tasks: org('tasks'),

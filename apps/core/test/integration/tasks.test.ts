@@ -5,7 +5,9 @@ import type {
   Board,
   Comment,
   Label,
+  ProjectActivity,
   ProjectDetail,
+  ProjectSummary,
   Task,
   TaskActivity,
   TaskDetail,
@@ -598,5 +600,92 @@ describe('comments', () => {
       [id],
     );
     expect(rows.map((row) => row.named)).toEqual([[x.userId], [y.userId]]);
+  });
+});
+
+describe('the overview of a project', () => {
+  /** A day where it is already tomorrow for half of the world, counted from today there. */
+  const zone = 'Pacific/Kiritimati';
+  const day = (offset: number) =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date(Date.now() + offset * 86_400_000));
+  const summary = async (b = owner.b) => await b.get(`${base}/projects/${project.id}/summary`);
+  const at = (category: string) => statuses.findIndex((status) => status.category === category);
+
+  test('counts work by status, priority, person and week, with the days of the organization', async () => {
+    await admin.query(`UPDATE core.organizations SET settings = settings || $2 WHERE id = $1`, [
+      org.id,
+      JSON.stringify({ timezone: zone }),
+    ]);
+    const mine = { assigneeUserId: owner.userId };
+    await create('Late', { dueDate: day(-1), priority: 'high', ...mine });
+    await create('Today', { dueDate: day(0), priority: 'high', ...mine });
+    await create('In a week', { dueDate: day(7), priority: 'urgent' });
+    await create('Later', { dueDate: day(8) });
+    const [done, dropped, old, deleted] = await Promise.all(['A', 'B', 'C', 'D'].map((name) => create(name)));
+    for (const [task, category] of [
+      [done, 'done'],
+      [dropped, 'cancelled'],
+      [old, 'done'],
+    ] as const) {
+      // A new project has no column for cancelled work.
+      if (at(category) < 0) {
+        const added = await owner.b.post(`${base}/projects/${project.id}/statuses`, { name: 'No', category });
+        expect(added.status, JSON.stringify(added.body)).toBe(201);
+        statuses.push(added.body as WorkflowStatus);
+      }
+      expect((await move(task?.id ?? '', at(category))).status).toBe(200);
+    }
+    await owner.b.send('DELETE', `${base}/tasks/${deleted?.id ?? ''}`);
+    await admin.query(
+      `UPDATE core.tasks SET created_at = now() - interval '100 days', completed_at = now() - interval '7 days'
+       WHERE id = $1`,
+      [old?.id],
+    );
+
+    const { status, body } = await summary();
+    expect(status, JSON.stringify(body)).toBe(200);
+    const { tasks, statuses: columns, priorities, people, weeks } = body as ProjectSummary;
+    expect(tasks).toEqual({ open: 4, closed: 3, overdue: 1, dueSoon: 2, unassigned: 2 });
+    expect(columns.filter(({ total }) => total > 0).map((one) => [one.status.category, one.total])).toEqual([
+      ['backlog', 4],
+      ['done', 2],
+      ['cancelled', 1],
+    ]);
+    expect(priorities.map(({ priority, open }) => [priority, open])).toEqual([
+      ['urgent', 1],
+      ['high', 2],
+      ['medium', 0],
+      ['low', 0],
+      ['none', 1],
+    ]);
+    expect(people).toEqual([
+      { person: { userId: owner.userId, displayName: 'Olivia Owner' }, open: 2, overdue: 1 },
+    ]);
+    // What was cancelled is not finished, and the task from long ago was created before these weeks.
+    expect(weeks).toHaveLength(8);
+    expect(weeks.at(-1)).toEqual({ from: day(-6), to: day(0), created: 6, finished: 1 });
+    expect(weeks.at(-2)).toEqual({ from: day(-13), to: day(-7), created: 0, finished: 1 });
+    expect(weeks.slice(0, 6).every(({ created, finished }) => created + finished === 0)).toBe(true);
+  });
+
+  test('lists what happened, with the task, but nothing about deleted ones', async () => {
+    const task = await create('Paint the door');
+    const gone = await create('Gone');
+    await move(task.id, 2);
+    await owner.b.send('DELETE', `${base}/tasks/${gone.id}`);
+    const entries = await everyPage<ProjectActivity>(owner.b, `${base}/projects/${project.id}/activity`);
+    expect(entries.map((entry) => [entry.action, entry.task])).toEqual([
+      ['task.updated', { id: task.id, key: task.key, title: 'Paint the door' }],
+      ['task.created', { id: task.id, key: task.key, title: 'Paint the door' }],
+    ]);
+    expect(entries[0]).toMatchObject({ actor: { displayName: 'Olivia Owner' } });
+  });
+
+  test('is only for those who can open the project', async () => {
+    const { b } = await addMember(app, org, 'member');
+    expect((await summary(b)).status).toBe(200);
+    await admin.query(`UPDATE core.projects SET visibility = 'private' WHERE id = $1`, [project.id]);
+    expect((await summary(b)).status).toBe(404);
+    expect((await b.get(`${base}/projects/${project.id}/activity`)).status).toBe(404);
   });
 });

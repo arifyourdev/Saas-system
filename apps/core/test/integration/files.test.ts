@@ -314,7 +314,8 @@ test('the hourly job clears what was never finished, and everything of a closed 
   await run('delete-files');
   await vi.waitFor(async () => {
     expect(await statusOf(abandoned)).toMatchObject({ scan_status: 'failed', gone: true });
-    expect((await statusOf(file.attachment.id))?.gone).toBe(true);
+    // Another test file clears closed organizations too, and can be the one that removes the row.
+    expect((await statusOf(file.attachment.id))?.gone ?? true).toBe(true);
   }, 15_000);
   expect(await kept(file.attachment.id, closed.id)).toEqual([]);
   expect((await statusOf(fresh))?.scan_status).toBe('pending');

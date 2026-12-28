@@ -1,8 +1,8 @@
 'use client';
 
 import type { Label, Task } from '@saas/contracts';
-import { CornerLeftUp, ListTree, OctagonAlert } from 'lucide-react';
 import { clsx } from 'clsx';
+import { ListTree, OctagonAlert } from 'lucide-react';
 
 import { ok } from '@/api/client';
 import { useList } from '@/api/use-list';
@@ -12,7 +12,7 @@ import { Empty, Loaded, More, Skeleton } from '@/ui/loaded';
 import type { ReactNode } from 'react';
 import { useOrg } from '../org/org-context';
 import { useLabels } from '../projects/queries';
-import { DueDay, isClosed, LabelChips, PriorityIcon, StatusIcon } from './bits';
+import { DueDay, isClosed, LabelChips, PriorityIcon, priorityNames, StatusChip, TaskKey } from './bits';
 import { toTaskQuery, type TaskFilters } from './filters';
 
 interface TaskListProps {
@@ -46,10 +46,25 @@ export function TaskList({ filters, label, empty, limit = 50, openTaskId = null,
         list.length === 0 ? (
           empty
         ) : (
-          <div aria-busy={tasks.isPlaceholderData}>
+          <div aria-busy={tasks.isPlaceholderData} className="@container">
+            {/* Every row says in words what these headings say to the eye. */}
+            <div
+              aria-hidden
+              className={clsx(
+                columns,
+                'hidden h-9 rounded-t-lg border border-line bg-sunken px-4 text-xs font-semibold text-ink-soft @4xl:grid',
+              )}
+            >
+              <span>Key</span>
+              <span>Task</span>
+              <span>Status</span>
+              <span>Priority</span>
+              <span>Assignee</span>
+              <span>Due</span>
+            </div>
             <ul
               aria-label={label}
-              className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel"
+              className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel @4xl:rounded-t-none @4xl:border-t-0"
             >
               {list.map((task) => (
                 <TaskRow
@@ -70,6 +85,8 @@ export function TaskList({ filters, label, empty, limit = 50, openTaskId = null,
   );
 }
 
+const columns = 'grid-cols-[6rem_minmax(0,1fr)_8.5rem_6.5rem_10rem_7rem] items-center gap-x-4';
+
 interface TaskRowProps {
   task: Task;
   href: string;
@@ -79,61 +96,72 @@ interface TaskRowProps {
 }
 
 function TaskRow({ task, href, labels, open, onOpen }: TaskRowProps) {
-  const { id, key, title, status, priority, assignee, dueDate, labelIds, subtasks, openBlockers } = task;
+  const { id, title, status, priority, assignee, dueDate, labelIds, subtasks, openBlockers } = task;
   const closed = isClosed(status.category);
+  const who = assignee?.displayName ?? 'Nobody';
   return (
     <li
       className={clsx(
-        'relative flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 hover:bg-hover sm:px-4',
+        columns,
+        'relative flex min-h-11 flex-wrap gap-y-1.5 px-3 py-2 transition-colors duration-75 hover:bg-hover/60 sm:px-4 @4xl:grid @4xl:min-h-10 @4xl:py-1',
         open && 'bg-brand-wash',
       )}
     >
-      <span title={status.name}>
-        <StatusIcon category={status.category} />
-        <span className="sr-only">{status.name}</span>
-      </span>
-      <span className="w-16 shrink-0 truncate font-mono text-xs text-ink-soft">{key}</span>
-      <a
-        href={href}
-        className={clsx(
-          'min-w-0 flex-1 basis-48 font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink sm:truncate',
-          closed && 'text-ink-soft',
-        )}
-        onClick={(event) => {
-          if (!onOpen || event.ctrlKey || event.metaKey || event.shiftKey) return;
-          event.preventDefault();
-          onOpen(id);
-        }}
-      >
-        {title}
-      </a>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-ink-soft">
-        <span className="hidden gap-1 md:flex">
-          <LabelChips ids={labelIds} labels={labels} />
-        </span>
-        {task.parentId ? (
-          <span title="Part of a larger task">
-            <CornerLeftUp aria-hidden className="size-3.5" />
-            <span className="sr-only">Part of a larger task</span>
-          </span>
-        ) : null}
+      <TaskKey task={task} />
+      <span className="flex min-w-0 flex-1 basis-48 items-center gap-2 max-sm:basis-full @4xl:flex-none">
+        <a
+          href={href}
+          className={clsx(
+            'font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink sm:truncate',
+            closed && 'text-ink-soft',
+          )}
+          onClick={(event) => {
+            if (!onOpen || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            onOpen(id);
+          }}
+        >
+          {title}
+        </a>
         {subtasks.total > 0 ? (
-          <span className="inline-flex items-center gap-1">
+          <span
+            className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-soft"
+            title="Finished subtasks"
+          >
             <ListTree aria-hidden className="size-3.5" />
             <span className="sr-only">Subtasks:</span>
             {subtasks.closed}/{subtasks.total}
           </span>
         ) : null}
         {openBlockers > 0 ? (
-          <span className="text-warn">
+          <span className="shrink-0 text-warn" title={`Waits for ${openBlockers} other`}>
             <OctagonAlert aria-hidden className="size-3.5" />
             <span className="sr-only">Waits for {openBlockers} other</span>
           </span>
         ) : null}
-        {dueDate ? <DueDay day={dueDate} closed={closed} /> : null}
-        <PriorityIcon priority={priority} alone />
-        <Avatar person={assignee} alone />
+        <span className="hidden shrink-0 gap-1 @2xl:flex">
+          <LabelChips ids={labelIds} labels={labels} />
+        </span>
       </span>
+      <span>
+        <StatusChip status={status} />
+      </span>
+      <span
+        className={clsx('items-center gap-1.5', priority === 'none' ? 'hidden @4xl:flex' : 'flex')}
+        title={priorityNames[priority]}
+      >
+        <PriorityIcon priority={priority} />
+        <span className="sr-only">Priority:</span>
+        <span className="sr-only text-ink-soft @4xl:not-sr-only">
+          {priority === 'none' ? 'None' : priorityNames[priority]}
+        </span>
+      </span>
+      <span className="flex min-w-0 items-center gap-2" title={who}>
+        <Avatar person={assignee} />
+        <span className="sr-only">Assignee:</span>
+        <span className={clsx('sr-only truncate @4xl:not-sr-only', !assignee && 'text-ink-soft')}>{who}</span>
+      </span>
+      <span>{dueDate ? <DueDay day={dueDate} closed={closed} /> : null}</span>
     </li>
   );
 }

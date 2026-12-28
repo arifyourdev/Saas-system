@@ -1129,6 +1129,23 @@ export interface paths {
         patch: operations["Projects_update"];
         trace?: never;
     };
+    "/v1/orgs/{orgId}/projects/{projectId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened in a project, the latest first */
+        get: operations["Tasks_projectActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{orgId}/projects/{projectId}/board": {
         parameters: {
             query?: never;
@@ -1265,6 +1282,23 @@ export interface paths {
         post?: never;
         /** Delete a status and move its tasks to another */
         delete: operations["Workflow_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/projects/{projectId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the tasks of a project, by status, priority, person and week */
+        get: operations["Tasks_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2337,6 +2371,29 @@ export interface components {
             /** @enum {string} */
             visibility: "org" | "private";
         };
+        ProjectActivity: {
+            action: string;
+            actor: components["schemas"]["Person"] | null;
+            /** @enum {string} */
+            actorType: "user" | "ai" | "system";
+            /** Format: date-time */
+            at: string;
+            changes: {
+                [key: string]: components["schemas"]["__schema0"];
+            };
+            /** Format: uuid */
+            id: string;
+            task: {
+                /** Format: uuid */
+                id: string;
+                key: string;
+                title: string;
+            };
+        };
+        ProjectActivityList: {
+            data: components["schemas"]["ProjectActivity"][];
+            nextCursor: string | null;
+        };
         ProjectDetail: {
             /** Format: date-time */
             archivedAt: string | null;
@@ -2382,6 +2439,37 @@ export interface components {
         ProjectMemberList: {
             data: components["schemas"]["ProjectMember"][];
             nextCursor: string | null;
+        };
+        ProjectSummary: {
+            people: {
+                open: number;
+                overdue: number;
+                person: components["schemas"]["Person"];
+            }[];
+            priorities: {
+                open: number;
+                /** @enum {string} */
+                priority: "none" | "low" | "medium" | "high" | "urgent";
+            }[];
+            statuses: {
+                status: components["schemas"]["WorkflowStatus"];
+                total: number;
+            }[];
+            tasks: {
+                closed: number;
+                dueSoon: number;
+                open: number;
+                overdue: number;
+                unassigned: number;
+            };
+            weeks: {
+                created: number;
+                finished: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            }[];
         };
         ProjectTeam: {
             name: string;
@@ -5821,6 +5909,41 @@ export interface operations {
             };
         };
     };
+    Tasks_projectActivity: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectActivityList"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     Tasks_board: {
         parameters: {
             query?: {
@@ -6309,6 +6432,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Tasks_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummary"];
                 };
             };
             /** @description Any error */

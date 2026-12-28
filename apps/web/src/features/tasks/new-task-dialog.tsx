@@ -8,32 +8,92 @@ import type { z } from 'zod';
 import { ok } from '@/api/client';
 import { useAction } from '@/api/use-action';
 import { useServices } from '@/services';
+import { ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { TextAreaField, TextField } from '@/ui/field';
 import { Form, orNull } from '@/ui/form';
-import { PickerField } from '@/ui/picker';
+import { Empty, Skeleton } from '@/ui/loaded';
+import { Notice } from '@/ui/notice';
+import { Picker, PickerField } from '@/ui/picker';
+import { Tile } from '@/ui/tile';
 import { useOrg } from '../org/org-context';
 import { PersonPicker } from '../people/person-picker';
-import { useStatuses } from '../projects/queries';
+import { mayIn } from '../projects/may';
+import { useFirstProjects, useProject, useStatuses } from '../projects/queries';
 import { PriorityIcon, priorityNames, StatusIcon } from './bits';
 import { useTaskCache } from './cache';
 
 interface NewTaskProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: string;
+  /** Where the person is, if that is in a project. */
+  projectId: string | null;
 }
 
 export function NewTaskDialog({ open, onOpenChange, projectId }: NewTaskProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="New task" wide>
-      <NewTaskForm
-        projectId={projectId}
+      <ChooseProject
+        here={projectId}
         onDone={() => {
           onOpenChange(false);
         }}
       />
     </Dialog>
+  );
+}
+
+function ChooseProject({ here, onDone }: { here: string | null; onDone: () => void }) {
+  const { orgId } = useOrg();
+  const projects = useFirstProjects();
+  const [chosen, setChosen] = useState(here);
+  const projectId = chosen ?? projects.data?.[0]?.id ?? null;
+  const project = useProject(projectId ?? '', projectId !== null);
+  const listed = projects.data ?? [];
+  // Someone can be in a project that is not among the first ones.
+  const all =
+    project.data && !listed.some(({ id }) => id === project.data.id) ? [project.data, ...listed] : listed;
+  if (projects.data && all.length === 0) {
+    return (
+      <Empty
+        title="There is no project yet"
+        action={
+          <ButtonLink href={`/orgs/${orgId}/projects`} onClick={onDone}>
+            Go to projects
+          </ButtonLink>
+        }
+      >
+        A task always belongs to a project.
+      </Empty>
+    );
+  }
+  const refused = project.data !== undefined && !mayIn(project.data)('task.create');
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-1.5 border-b border-line pb-5">
+        <span aria-hidden className="font-medium">
+          Project
+        </span>
+        <Picker
+          label="Project"
+          searchable
+          value={projectId}
+          options={all.map(({ id, key, name }) => ({
+            value: id,
+            label: name,
+            mark: <Tile id={id} text={key} size="xs" />,
+          }))}
+          onChange={setChosen}
+        />
+      </div>
+      {refused ? (
+        <Notice>You can read this project, but not add tasks to it. Choose another one.</Notice>
+      ) : projectId ? (
+        <NewTaskForm key={projectId} projectId={projectId} onDone={onDone} />
+      ) : (
+        <Skeleton rows={4} />
+      )}
+    </div>
   );
 }
 

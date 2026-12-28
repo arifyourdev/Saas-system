@@ -108,6 +108,8 @@ const matrix: { route: string; needs: ProjectPermission; body?: (ids: Ids) => ob
   },
   { route: `DELETE ${p}/statuses/{statusId}`, needs: 'workflow.manage' },
   { route: `GET ${p}/board`, needs: 'project.read' },
+  { route: `GET ${p}/summary`, needs: 'project.read' },
+  { route: `GET ${p}/activity`, needs: 'project.read' },
   { route: `POST ${p}/tasks`, needs: 'task.create', body: () => ({ title: 'New' }) },
   { route: `GET ${t}`, needs: 'project.read' },
   { route: `PATCH ${t}`, needs: 'task.update', body: () => ({ title: 'Changed' }) },

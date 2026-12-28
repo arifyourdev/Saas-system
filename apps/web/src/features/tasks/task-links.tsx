@@ -14,9 +14,10 @@ import { useApi } from '@/services';
 import { Avatar } from '@/ui/avatar';
 import { Button, IconButton } from '@/ui/button';
 import { Loaded, More, Skeleton } from '@/ui/loaded';
+import { ProgressBar } from '@/ui/meter';
 import { Picker } from '@/ui/picker';
 import { useOrg } from '../org/org-context';
-import { StatusIcon } from './bits';
+import { StatusChip, TaskKey } from './bits';
 import { useTaskCache } from './cache';
 
 export function Subtasks({ task, mayAdd }: { task: TaskDetail; mayAdd: boolean }) {
@@ -35,27 +36,37 @@ export function Subtasks({ task, mayAdd }: { task: TaskDetail; mayAdd: boolean }
   if (total === 0 && !mayAdd) return null;
   return (
     <section className="grid gap-2">
-      <h2 className="font-semibold">
-        Subtasks{' '}
-        {total > 0 ? <span className="font-normal text-ink-soft">{`${closed} of ${total} done`}</span> : null}
-      </h2>
+      <div className="flex items-center gap-4">
+        <h2 className="shrink-0 font-semibold">Subtasks</h2>
+        {total > 0 ? (
+          <>
+            <div className="max-w-48 min-w-0 flex-1">
+              <ProgressBar value={closed} max={total} label="Finished subtasks" />
+            </div>
+            <span className="text-[0.8125rem] text-ink-soft">{`${closed} of ${total} done`}</span>
+          </>
+        ) : null}
+      </div>
       {total > 0 ? (
         <Loaded query={subtasks} skeleton={<Skeleton rows={Math.min(total, 5)} />}>
           {(list) => (
             <ul className="divide-y divide-line rounded-md border border-line">
-              {list.toReversed().map(({ id, title, status, assignee }) => (
-                <li key={id}>
-                  <Link
-                    href={`/orgs/${orgId}/tasks/${id}`}
-                    className="flex min-h-9 items-center gap-2.5 px-3 -outline-offset-2 hover:bg-hover"
-                  >
-                    <StatusIcon category={status.category} />
-                    <span className="sr-only">{status.name}</span>
-                    <span className="min-w-0 flex-1 truncate">{title}</span>
-                    {assignee ? <Avatar person={assignee} alone /> : null}
-                  </Link>
-                </li>
-              ))}
+              {list.toReversed().map((subtask) => {
+                const { id, title, status, assignee } = subtask;
+                return (
+                  <li key={id}>
+                    <Link
+                      href={`/orgs/${orgId}/tasks/${id}`}
+                      className="flex min-h-9 items-center gap-3 px-3 -outline-offset-2 hover:bg-hover/60"
+                    >
+                      <TaskKey task={subtask} />
+                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                      <StatusChip status={status} />
+                      {assignee ? <Avatar person={assignee} alone /> : null}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Loaded>
@@ -214,7 +225,7 @@ function LinkedTasks({ tasks, onRemove }: { tasks: LinkedTask[]; onRemove?: (id:
             href={`/orgs/${orgId}/tasks/${id}`}
             className="min-w-0 flex-1 truncate rounded-sm hover:underline"
           >
-            <span className="mr-2 font-mono text-xs text-ink-soft">{key}</span>
+            <span className="mr-2 text-xs font-medium text-ink-soft">{key}</span>
             {title}
           </Link>
           {onRemove ? (

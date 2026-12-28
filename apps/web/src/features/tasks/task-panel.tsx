@@ -25,7 +25,7 @@ export function TaskPanel() {
       <Dialog.Portal>
         <Dialog.Popup
           aria-label="Task"
-          className="fixed inset-y-0 right-0 z-30 w-full max-w-2xl overflow-y-auto border-l border-line bg-panel p-4 shadow-float transition-transform duration-150 outline-none data-ending-style:translate-x-full data-starting-style:translate-x-full sm:p-6"
+          className="fixed top-bar right-0 bottom-0 z-30 w-full max-w-2xl overflow-y-auto border-l border-line bg-page p-4 shadow-float transition-transform duration-150 outline-none data-ending-style:translate-x-full data-starting-style:translate-x-full sm:p-6"
         >
           {taskId ? (
             <TaskView

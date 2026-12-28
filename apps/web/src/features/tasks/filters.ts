@@ -48,6 +48,28 @@ export function toBoardQuery({ assignee, priority, labelId, milestoneId }: TaskF
 const addDays = (day: string, days: number): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
+type DueGroup = 'overdue' | 'today' | 'week' | 'later';
+
+/** Splits a list that is sorted by due date by how pressing it is. Groups without a task are left out. */
+export function groupByDue<T extends { dueDate: string | null }>(
+  tasks: T[],
+  today: string,
+): { group: DueGroup; tasks: T[] }[] {
+  const week = addDays(today, 7);
+  const groupOf = ({ dueDate }: T): DueGroup =>
+    dueDate === null || dueDate > week
+      ? 'later'
+      : dueDate < today
+        ? 'overdue'
+        : dueDate === today
+          ? 'today'
+          : 'week';
+  return (['overdue', 'today', 'week', 'later'] as const).flatMap((group) => {
+    const found = tasks.filter((task) => groupOf(task) === group);
+    return found.length === 0 ? [] : [{ group, tasks: found }];
+  });
+}
+
 export function toTaskQuery(filters: TaskFilters, today: string) {
   const { q, state = 'open', projectId, statusId, category, due, sort = 'newest' } = filters;
   return {

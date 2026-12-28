@@ -14,20 +14,25 @@ interface AuthPageProps {
 
 export function AuthPage({ title, description, footer, children }: AuthPageProps) {
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-6 px-4 py-10">
+    <main className="grid min-h-dvh justify-items-center bg-chrome px-4 py-10">
       <Title text={title} />
-      <Link href="/" className="flex w-fit items-center gap-2 rounded-sm font-semibold">
-        <Logo />
-        {publicConfig().appName}
-      </Link>
-      <div className="grid gap-5 rounded-lg border border-line bg-panel p-5 shadow-card sm:p-7">
-        <div className="grid gap-1">
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          {description ? <p className="text-pretty text-ink-soft">{description}</p> : null}
+      <div className="grid w-full max-w-md content-center gap-6">
+        <Link
+          href="/"
+          className="flex w-fit items-center gap-2.5 justify-self-center rounded-sm text-lg font-semibold tracking-tight"
+        >
+          <Logo />
+          {publicConfig().appName}
+        </Link>
+        <div className="grid gap-6 rounded-xl border border-line bg-panel p-5 shadow-float sm:p-8">
+          <div className="grid gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+            {description ? <p className="text-pretty text-ink-soft">{description}</p> : null}
+          </div>
+          {children}
         </div>
-        {children}
+        {footer ? <div className="justify-self-center text-center text-ink-soft">{footer}</div> : null}
       </div>
-      {footer ? <div className="text-ink-soft">{footer}</div> : null}
     </main>
   );
 }

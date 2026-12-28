@@ -1,7 +1,7 @@
 'use client';
 
 import type { ProjectPermission } from '@saas/contracts';
-import { Bot, MessageSquare } from 'lucide-react';
+import { Sparkles, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/ui/button';
@@ -39,8 +39,8 @@ export function ProjectAssistant({ projectId, may }: ProjectAssistantProps) {
       <Menu
         trigger={
           <Button size="sm" pending={start.isPending}>
-            {start.isPending ? null : <Bot aria-hidden />}
-            Assistant
+            {start.isPending ? null : <Sparkles aria-hidden />}
+            <span className="max-sm:sr-only">Assistant</span>
           </Button>
         }
       >

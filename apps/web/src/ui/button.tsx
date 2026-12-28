@@ -7,8 +7,8 @@ import { Spinner } from './spinner';
 import { Tooltip } from './tooltip';
 
 const looks = {
-  primary: 'bg-brand text-white hover:bg-brand-strong',
-  secondary: 'border border-line-strong/60 bg-panel text-ink hover:bg-hover',
+  primary: 'bg-brand text-white shadow-card hover:bg-brand-strong',
+  secondary: 'border border-line-strong/45 bg-panel text-ink hover:border-line-strong/70 hover:bg-hover',
   quiet: 'text-ink-soft hover:bg-hover hover:text-ink',
   danger: 'border border-bad/50 bg-panel text-bad hover:bg-bad-wash',
 } as const;

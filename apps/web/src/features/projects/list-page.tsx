@@ -13,7 +13,7 @@ export function ListPage() {
   const { state: _state, sort: _sort, ...narrowing } = filters;
   return (
     <div className="grid gap-4 p-4 sm:p-6">
-      <FilterBar projectId={project.id}>
+      <FilterBar projectId={project.id} faces>
         <ListControls />
       </FilterBar>
       <TaskList
@@ -23,9 +23,7 @@ export function ListPage() {
         onOpen={open}
         empty={
           <NoTasks filtered={Object.keys(narrowing).length > 0}>
-            {filters.state === 'closed'
-              ? 'Finished tasks show up here.'
-              : 'Create the first one with New task.'}
+            {filters.state === 'closed' ? 'Finished tasks show up here.' : 'Add the first one with Create.'}
           </NoTasks>
         }
       />

@@ -31,13 +31,16 @@ export function useTaskCache() {
     confirm: (task: TaskDetail) => {
       knownVersions.saw(task);
       show(task);
-      void queryClient.invalidateQueries({ queryKey: keys.tasks });
-      void queryClient.invalidateQueries({ queryKey: keys.task(task.id).activity });
+      const { summary, activity } = keys.project(task.projectId);
+      for (const queryKey of [keys.tasks, keys.task(task.id).activity, summary, activity]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
     /** After a change that affects more than the task itself. */
     recount: (projectId: string) => {
       const project = keys.project(projectId);
-      for (const queryKey of [project.board, project.detail, project.milestones, keys.tasks]) {
+      const { board, detail, milestones, summary, activity } = project;
+      for (const queryKey of [board, detail, milestones, summary, activity, keys.tasks]) {
         void queryClient.invalidateQueries({ queryKey });
       }
     },

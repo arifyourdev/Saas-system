@@ -7,6 +7,8 @@ import {
   createTaskSchema,
   moveTaskSchema,
   pageQuerySchema,
+  projectActivityListSchema,
+  projectSummarySchema,
   taskActivityListSchema,
   taskDetailSchema,
   taskListSchema,
@@ -26,6 +28,7 @@ import { Endpoint } from '../../../platform/http/endpoint.js';
 import { IfMatch } from '../../../platform/http/if-match.js';
 import { TaskHistory } from '../application/activity.js';
 import { Boards } from '../application/board.js';
+import { Summaries } from '../application/summary.js';
 import { TaskLinks } from '../application/task-links.js';
 import { Tasks } from '../application/tasks.js';
 
@@ -46,6 +49,7 @@ export class TasksController {
   constructor(
     private readonly tasks: Tasks,
     private readonly boards: Boards,
+    private readonly summaries: Summaries,
     private readonly links: TaskLinks,
     private readonly history: TaskHistory,
   ) {}
@@ -77,6 +81,30 @@ export class TasksController {
     @Query({ schema: boardQuerySchema }) query: BoardQuery,
   ) {
     return this.boards.read(access, projectId, query);
+  }
+
+  @Get('projects/:projectId/summary')
+  @Requires('org.read')
+  @Endpoint({
+    summary: 'Count the tasks of a project, by status, priority, person and week',
+    response: projectSummarySchema,
+  })
+  summary(
+    @CurrentAccess() access: OrgAccess,
+    @Param({ schema: projectParams }) { projectId }: z.infer<typeof projectParams>,
+  ) {
+    return this.summaries.read(access, projectId);
+  }
+
+  @Get('projects/:projectId/activity')
+  @Requires('org.read')
+  @Endpoint({ summary: 'What happened in a project, the latest first', response: projectActivityListSchema })
+  projectActivity(
+    @CurrentAccess() access: OrgAccess,
+    @Param({ schema: projectParams }) { projectId }: z.infer<typeof projectParams>,
+    @Query({ schema: pageQuerySchema }) page: PageQuery,
+  ) {
+    return this.history.listOfProject(access, projectId, page);
   }
 
   @Get('tasks/:taskId')

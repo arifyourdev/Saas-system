@@ -84,9 +84,9 @@ export function Table({ label, head, children }: { label: string; head: string[]
     >
       <table className="w-full border-collapse text-left [&_td]:px-3 [&_td]:py-2.5 sm:[&_td]:px-4 [&_tbody_tr]:border-t [&_tbody_tr]:border-line">
         <thead>
-          <tr className="text-[0.8125rem] text-ink-soft">
+          <tr className="bg-sunken text-xs text-ink-soft">
             {head.map((name) => (
-              <th key={name} scope="col" className="px-3 py-2 font-medium whitespace-nowrap sm:px-4">
+              <th key={name} scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap sm:px-4">
                 {name || <span className="sr-only">Actions</span>}
               </th>
             ))}

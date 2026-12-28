@@ -19,7 +19,7 @@ export function PlanCard({ plan, interval, level = 3, children }: PlanCardProps)
   const Heading = level === 2 ? 'h2' : 'h3';
   const price = priceFor(plan, interval);
   return (
-    <li className="flex flex-col gap-4 rounded-lg border border-line bg-panel p-5">
+    <li className="flex flex-col gap-5 rounded-xl border border-line bg-panel p-5 sm:p-6">
       <div className="grid gap-1">
         <Heading className="font-semibold">{plan.name}</Heading>
         {price ? (

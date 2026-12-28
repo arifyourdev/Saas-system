@@ -13,22 +13,32 @@
   --color-current: currentColor;
 
   /* Surfaces, from the page itself to what floats above it. */
-  --color-page: light-dark(oklch(97.6% 0.004 250), oklch(17.5% 0.012 255));
-  --color-panel: light-dark(#fff, oklch(20.8% 0.013 255));
-  --color-raised: light-dark(#fff, oklch(25% 0.015 255));
-  --color-sunken: light-dark(oklch(95.4% 0.006 250), oklch(15.5% 0.012 255));
-  --color-hover: light-dark(oklch(94% 0.009 250), oklch(27.5% 0.017 255));
+  --color-page: light-dark(#fff, oklch(18.5% 0.013 262));
+  --color-chrome: light-dark(oklch(98.6% 0.003 262), oklch(16.5% 0.013 262));
+  --color-panel: light-dark(#fff, oklch(22.5% 0.015 262));
+  --color-raised: light-dark(#fff, oklch(26% 0.017 262));
+  --color-sunken: light-dark(oklch(96.7% 0.005 262), oklch(15% 0.012 262));
+  --color-hover: light-dark(oklch(94.4% 0.008 262), oklch(29% 0.019 262));
 
-  --color-line: light-dark(oklch(90.5% 0.01 250), oklch(30.5% 0.016 255));
-  --color-line-strong: light-dark(oklch(62% 0.02 250), oklch(55% 0.02 255));
+  --color-line: light-dark(oklch(91% 0.009 262), oklch(31.5% 0.018 262));
+  --color-line-strong: light-dark(oklch(62% 0.024 262), oklch(55% 0.022 262));
 
-  --color-ink: light-dark(oklch(24% 0.025 255), oklch(94% 0.008 250));
-  --color-ink-soft: light-dark(oklch(45% 0.022 255), oklch(76% 0.014 250));
+  --color-ink: light-dark(oklch(27% 0.042 262), oklch(94% 0.008 262));
+  --color-ink-soft: light-dark(oklch(45.5% 0.032 262), oklch(76% 0.016 262));
 
-  --color-brand: light-dark(oklch(47% 0.155 258), oklch(56% 0.16 258));
-  --color-brand-strong: light-dark(oklch(40% 0.145 258), oklch(51% 0.16 258));
-  --color-brand-ink: light-dark(oklch(45% 0.16 258), oklch(78% 0.105 255));
-  --color-brand-wash: light-dark(oklch(95.5% 0.022 255), oklch(28% 0.055 258));
+  --color-brand: light-dark(oklch(50% 0.2 262), oklch(56% 0.18 262));
+  --color-brand-strong: light-dark(oklch(43% 0.185 262), oklch(51% 0.18 262));
+  --color-brand-ink: light-dark(oklch(47% 0.19 262), oklch(78% 0.105 260));
+  --color-brand-wash: light-dark(oklch(95.3% 0.025 262), oklch(29.5% 0.065 262));
+  /* Subtasks, so that they differ from tasks at a glance. */
+  --color-teal: light-dark(oklch(52% 0.095 200), oklch(54% 0.095 200));
+
+  /* Parts of a chart. Checked with a script to stay apart for people who see fewer colors. */
+  --color-chart-done: light-dark(#008a17, #0aac23);
+  --color-chart-doing: light-dark(#257de0, #338ced);
+  --color-chart-todo: light-dark(#f2a600, #d28e05);
+  --color-chart-backlog: light-dark(#6a4ce2, #9887ef);
+  --color-chart-rest: light-dark(oklch(70% 0.015 262), oklch(50% 0.015 262));
 
   /* Meaning, not decoration. */
   --color-good: light-dark(oklch(45% 0.105 155), oklch(79% 0.13 155));
@@ -45,11 +55,22 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
+  --radius-xl: 14px;
   --radius-full: 999px;
 
   --shadow-*: initial;
-  --shadow-card: 0 1px 2px light-dark(oklch(24% 0.025 255 / 9%), oklch(0% 0 0 / 35%));
-  --shadow-float: 0 12px 32px -8px light-dark(oklch(24% 0.025 255 / 26%), oklch(0% 0 0 / 65%));
+  --shadow-card:
+    0 1px 1px light-dark(oklch(27% 0.042 262 / 16%), oklch(0% 0 0 / 40%)),
+    0 0 1px light-dark(oklch(27% 0.042 262 / 32%), oklch(100% 0 0 / 28%));
+  --shadow-lift:
+    0 4px 10px -3px light-dark(oklch(27% 0.042 262 / 22%), oklch(0% 0 0 / 60%)),
+    0 0 1px light-dark(oklch(27% 0.042 262 / 40%), oklch(100% 0 0 / 34%));
+  --shadow-float:
+    0 16px 36px -10px light-dark(oklch(27% 0.042 262 / 28%), oklch(0% 0 0 / 70%)),
+    0 2px 6px light-dark(oklch(27% 0.042 262 / 8%), oklch(0% 0 0 / 30%));
+
+  /* The bar across the top. What sticks below it needs its height. */
+  --spacing-bar: 3.5rem;
 }
 
 @layer base {
@@ -162,11 +183,4 @@
       text-align: left;
     }
   }
-}
-
-@utility truncate-lines-* {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: --value(integer);
-  overflow: hidden;
 }

@@ -284,7 +284,12 @@ function Column(props: ColumnProps) {
   const limit = filtered ? null : status.wipLimit;
   const over = limit !== null && total > limit;
   const count = (
-    <span className={clsx('text-[0.8125rem]', over ? 'font-medium text-warn' : 'text-ink-soft')}>
+    <span
+      className={clsx(
+        'inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1.5 text-xs font-semibold',
+        over ? 'bg-warn-wash text-warn' : 'bg-line/70 text-ink-soft',
+      )}
+    >
       {formatNumber(total)}
       {limit === null ? null : `/${limit}`}
       {over ? <span className="sr-only">, more than the team wants here</span> : null}
@@ -315,15 +320,15 @@ function Column(props: ColumnProps) {
     <section
       ref={setNodeRef}
       aria-label={status.name}
-      className="flex max-h-full w-72 shrink-0 flex-col rounded-lg bg-sunken"
+      className="group/column flex max-h-full w-71 shrink-0 flex-col rounded-lg bg-sunken"
     >
-      <header className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+      <header className="flex items-center gap-2 py-2 pr-1.5 pl-3">
         <StatusIcon category={status.category} />
-        <h2 className="truncate font-medium">{status.name}</h2>
+        <h2 className="truncate text-[0.8125rem] font-semibold">{status.name}</h2>
         {count}
         <IconButton
           label={`Fold ${status.name}`}
-          className="ml-auto"
+          className="ml-auto opacity-0 transition-opacity group-focus-within/column:opacity-100 group-hover/column:opacity-100 pointer-coarse:opacity-100"
           onClick={() => {
             toggle(status.id);
           }}

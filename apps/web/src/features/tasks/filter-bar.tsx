@@ -1,9 +1,13 @@
 'use client';
 
 import { taskPriorities } from '@saas/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { clsx } from 'clsx';
 import { X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ok } from '@/api/client';
+import { useApi } from '@/services';
 import { Avatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
 import { Picker, type Option } from '@/ui/picker';
@@ -16,17 +20,33 @@ import { useFilters } from './use-filters';
 const any = 'any';
 
 /** Filters that the board and every list have in common. */
-export function FilterBar({ projectId, children }: { projectId?: string; children?: ReactNode }) {
+export function FilterBar({
+  projectId,
+  faces = false,
+  children,
+}: {
+  projectId?: string;
+  /** Shows the people of the project, so that one click filters by one of them. */
+  faces?: boolean;
+  children?: ReactNode;
+}) {
   const { filters, change } = useFilters();
   const labels = useLabels();
   const { priority, labelId } = filters;
   const set = Object.keys(filters).some((key) => key !== 'sort' && key !== 'state');
   return (
-    <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2">
+    <div
+      role="group"
+      aria-label="Filters"
+      // On a phone one line that scrolls, so that the tasks begin on the first screen.
+      className="flex items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1 max-sm:*:shrink-0 sm:flex-wrap"
+    >
+      {projectId && faces ? <Faces projectId={projectId} /> : null}
       <AssigneeFilter />
       <Picker
         label="Priority"
         look="filter"
+        active={priority !== undefined}
         value={priority ?? any}
         options={[
           { value: any, label: 'Any priority' },
@@ -40,14 +60,13 @@ export function FilterBar({ projectId, children }: { projectId?: string; childre
           change({ priority: taskPriorities.find((one) => one === value) ?? null });
         }}
       >
-        <span className={priority ? 'font-medium' : ''}>
-          {priority ? priorityNames[priority] : 'Priority'}
-        </span>
+        {priority ? priorityNames[priority] : 'Priority'}
       </Picker>
       <Picker
         label="Label"
         look="filter"
         searchable
+        active={labelId !== undefined}
         value={labelId ?? any}
         options={[
           { value: any, label: 'Any label' },
@@ -61,7 +80,7 @@ export function FilterBar({ projectId, children }: { projectId?: string; childre
           change({ labelId: value === any ? null : value });
         }}
       >
-        <span className={labelId ? 'truncate font-medium' : ''}>
+        <span className="truncate">
           {labelId ? (labels.data?.find(({ id }) => id === labelId)?.name ?? 'One label') : 'Label'}
         </span>
       </Picker>
@@ -90,6 +109,58 @@ export function FilterBar({ projectId, children }: { projectId?: string; childre
         </Button>
       ) : null}
     </div>
+  );
+}
+
+const mostFaces = 6;
+
+function Faces({ projectId }: { projectId: string }) {
+  const api = useApi();
+  const { orgId, me, keys } = useOrg();
+  const { filters, change } = useFilters();
+  const { data } = useQuery({
+    queryKey: [...keys.project(projectId).people, 'faces'],
+    queryFn: () =>
+      ok(
+        api.GET('/v1/orgs/{orgId}/projects/{projectId}/members', {
+          params: { path: { orgId, projectId }, query: { limit: mostFaces + 1 } },
+        }),
+      ),
+    staleTime: 5 * 60_000,
+  });
+  const people = data?.data ?? [];
+  if (people.length < 2) return null;
+  // Oneself first, because that is what most people look for.
+  const sorted = [
+    ...people.filter(({ userId }) => userId === me.userId),
+    ...people.filter(({ userId }) => userId !== me.userId),
+  ].slice(0, mostFaces);
+  return (
+    <ul aria-label="People of this project" className="mr-1 flex items-center -space-x-1 max-sm:hidden">
+      {sorted.map((person) => {
+        const value = person.userId === me.userId ? 'me' : person.userId;
+        const chosen = filters.assignee === value || filters.assignee === person.userId;
+        return (
+          <li key={person.userId} className={chosen ? 'z-10' : undefined}>
+            <button
+              type="button"
+              aria-pressed={chosen}
+              title={person.displayName}
+              onClick={() => {
+                change({ assignee: chosen ? null : value });
+              }}
+              className={clsx(
+                'relative block rounded-full ring-2 transition-transform duration-100 hover:z-10 hover:-translate-y-0.5',
+                chosen ? 'ring-brand-ink' : 'ring-page',
+              )}
+            >
+              <Avatar person={person} size="md" />
+              <span className="sr-only">Only tasks of {person.displayName}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -129,6 +200,7 @@ function AssigneeFilter() {
       <Picker
         label="Assignee"
         look="filter"
+        active={assignee !== undefined}
         value={assignee ?? any}
         options={options}
         search={{ value: text, onChange: setText, pending }}
@@ -136,7 +208,7 @@ function AssigneeFilter() {
           change({ assignee: value === any ? null : value });
         }}
       >
-        <span className={assignee ? 'truncate font-medium' : ''}>{assignee ? chosen : 'Assignee'}</span>
+        <span className="truncate">{assignee ? chosen : 'Assignee'}</span>
       </Picker>
     </div>
   );
@@ -151,6 +223,7 @@ function MilestoneFilter({ projectId }: { projectId: string }) {
     <Picker
       label="Milestone"
       look="filter"
+      active={milestoneId !== undefined}
       value={milestoneId ?? any}
       options={[
         { value: any, label: 'Any milestone' },
@@ -161,7 +234,7 @@ function MilestoneFilter({ projectId }: { projectId: string }) {
         change({ milestoneId: value === any ? null : value });
       }}
     >
-      <span className={milestoneId ? 'truncate font-medium' : ''}>
+      <span className="truncate">
         {milestoneId === 'none'
           ? 'Without a milestone'
           : milestoneId

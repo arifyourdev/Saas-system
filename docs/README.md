@@ -12,7 +12,7 @@
 | 8. Live updates, notifications and audit log | Approved 2026-12-28: [guide](realtime/README.md) |
 | 9. Subscriptions and billing | Approved 2026-12-28: [guide](billing/README.md) |
 | 11. Web app, before Milestone 10 | Approved 2026-12-28: [guide](web/README.md) |
-| 10. AI assistant | Ready for review: [guide](ai/README.md) |
+| 10. AI assistant | Approved 2026-12-28: [guide](ai/README.md) |
 
 ## Read in this order
 

@@ -16,7 +16,7 @@ test('a question is answered with a source, and the conversation goes on', async
   await addTask('Refund rules', { description: 'Refunds take five days.' });
   const page = await open(ada);
   await page.goto(path);
-  await page.getByRole('link', { name: 'Assistant' }).click();
+  await page.getByRole('link', { name: 'Assistant', exact: true }).click();
   const question = page.getByRole('textbox', { name: 'Ask the assistant' });
   await question.fill('How long do refunds take?');
   await page.keyboard.press('Enter');

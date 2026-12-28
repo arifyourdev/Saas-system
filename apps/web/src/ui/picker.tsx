@@ -31,7 +31,11 @@ interface Shared {
   search?: { value: string; onChange: (value: string) => void; pending: boolean };
   disabled?: boolean;
   /** `plain` for places full of values, where a border around each would be too much. */
-  look?: 'field' | 'plain' | 'filter';
+  look?: 'field' | 'plain' | 'filter' | 'status';
+  /** For filters: something is chosen, so it narrows what is shown. */
+  active?: boolean;
+  /** More classes for the button. */
+  className?: string;
   /** Shown in place of the chosen label. */
   children?: ReactNode;
 }
@@ -47,7 +51,8 @@ const looks = {
   field: clsx(controlClass, 'h-9 pointer-coarse:h-11'),
   plain:
     'min-h-8 w-full rounded-md px-2 py-1 hover:bg-hover data-disabled:hover:bg-transparent pointer-coarse:min-h-10',
-  filter: 'h-8 rounded-md border border-line-strong/60 bg-panel px-2.5 hover:bg-hover pointer-coarse:h-10',
+  filter: 'h-8 rounded-md border px-2.5 font-medium pointer-coarse:h-10',
+  status: 'h-8 w-fit rounded-md px-3 font-semibold pointer-coarse:h-10',
 };
 
 /** Chooses from a list: one or several, with or without a field to search in. */
@@ -61,6 +66,8 @@ export function Picker(props: One | Many) {
     search,
     disabled,
     look = 'field',
+    active = false,
+    className,
     children,
   } = props;
   const chosen = options.filter(({ value }) =>
@@ -80,7 +87,15 @@ export function Picker(props: One | Many) {
     >
       <Select.Trigger
         aria-label={labelled ? undefined : label}
-        className={clsx('flex min-w-0 items-center justify-between gap-2 text-left select-none', looks[look])}
+        className={clsx(
+          'flex min-w-0 items-center justify-between gap-2 text-left transition-colors duration-100 select-none',
+          looks[look],
+          look === 'filter' &&
+            (active
+              ? 'border-brand-ink/60 bg-brand-wash text-brand-ink'
+              : 'border-line-strong/45 bg-panel text-ink hover:bg-hover'),
+          className,
+        )}
       >
         <span className="flex min-w-0 items-center gap-2">
           {children ?? (
@@ -96,7 +111,12 @@ export function Picker(props: One | Many) {
             </>
           )}
         </span>
-        {look === 'plain' ? null : <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-soft" />}
+        {look === 'plain' ? null : (
+          <ChevronDown
+            aria-hidden
+            className={clsx('size-4 shrink-0', look === 'field' ? 'text-ink-soft' : 'opacity-70')}
+          />
+        )}
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner

@@ -116,7 +116,7 @@ function Entry({
             <DueDay day={dueDate} />
           ) : null}
         </div>
-        {description ? <p className="truncate-lines-2 text-ink-soft">{description}</p> : null}
+        {description ? <p className="line-clamp-2 text-ink-soft">{description}</p> : null}
       </div>
       <div className="grid w-44 gap-1.5">
         <span className="text-[0.8125rem] text-ink-soft">

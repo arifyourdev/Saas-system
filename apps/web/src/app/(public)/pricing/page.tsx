@@ -29,9 +29,9 @@ export default async function PricingPage() {
   return (
     <PublicShell>
       <Title text="Pricing" />
-      <div className="grid gap-8 pt-10 sm:pt-14">
-        <div className="grid gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Pricing</h1>
+      <div className="grid gap-10 pt-12 sm:pt-20">
+        <div className="grid justify-items-center gap-4 text-center">
+          <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Pricing</h1>
           <p className="max-w-prose text-base text-pretty text-ink-soft">
             Every organization starts with the Free plan and can stay there. Owners change the plan in the
             settings, and a first paid plan begins with a free trial.

@@ -5,6 +5,7 @@ const dayFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'shor
 const dayWithYearFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
 const momentFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
 const momentDayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+const longDayFormat = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 const relativeFormat = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
 const numberFormat = new Intl.NumberFormat(locale);
 
@@ -17,6 +18,9 @@ export function formatDay(day: string, now = new Date()): string {
 /** A moment, in the time zone of the person who looks at it. */
 export const formatMoment = (at: string): string => momentFormat.format(new Date(at));
 export const formatMomentDay = (at: string): string => momentDayFormat.format(new Date(at));
+
+/** "Monday 28 December", for the day itself. */
+export const formatLongDay = (now: Date): string => longDayFormat.format(now);
 
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', 60],

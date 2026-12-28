@@ -1,6 +1,7 @@
 'use client';
 
 import { createInvitationSchema, type Invitation } from '@saas/contracts';
+import { Mail } from 'lucide-react';
 import { useState } from 'react';
 
 import { ok } from '@/api/client';
@@ -62,6 +63,12 @@ function Entry({ invitation }: { invitation: Invitation }) {
   });
   return (
     <Row className="py-2.5">
+      <span
+        aria-hidden
+        className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-line-strong text-ink-soft"
+      >
+        <Mail className="size-4" />
+      </span>
       <div className="min-w-0 flex-1 basis-60">
         <p className="truncate font-medium">{email}</p>
         <p className="text-ink-soft">

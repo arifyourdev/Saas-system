@@ -1,7 +1,7 @@
 'use client';
 
 import { createProjectSchema, type CreateProject, type Project } from '@saas/contracts';
-import { FolderKanban, Lock, Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -22,6 +22,7 @@ import { Empty, Loaded, More } from '@/ui/loaded';
 import { Page } from '@/ui/page';
 import { Picker, PickerField } from '@/ui/picker';
 import { SearchInput } from '@/ui/search-input';
+import { Tile } from '@/ui/tile';
 import { LimitReached } from '../billing/limit-reached';
 import { useOrg } from '../org/org-context';
 import { DueDay } from '../tasks/bits';
@@ -78,7 +79,7 @@ export function ProjectsPage() {
               </Empty>
             )
           ) : (
-            <ul aria-label="Projects" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul aria-label="Projects" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {list.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
@@ -97,18 +98,18 @@ export function ProjectCard({ project }: { project: Project }) {
   const { id, key, name, status, visibility, lead, dueDate, archivedAt } = project;
   const look = projectStatusLook[status];
   return (
-    <li className="relative grid content-between gap-4 rounded-lg border border-line bg-panel p-4 shadow-card hover:border-line-strong/70">
-      <div className="grid gap-1.5">
-        <span className="flex items-center gap-2 font-mono text-xs text-ink-soft">
-          <FolderKanban aria-hidden className="size-4" />
-          {key}
-        </span>
-        <Link
-          href={`/orgs/${orgId}/projects/${id}`}
-          className="text-base font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand-ink"
-        >
-          {name}
-        </Link>
+    <li className="relative grid content-between gap-5 rounded-xl border border-line bg-panel p-4 transition-shadow duration-150 hover:shadow-lift">
+      <div className="flex items-center gap-3">
+        <Tile id={id} text={key} size="lg" />
+        <div className="grid min-w-0">
+          <Link
+            href={`/orgs/${orgId}/projects/${id}`}
+            className="line-clamp-2 text-base leading-snug font-semibold tracking-tight wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-brand-ink"
+          >
+            {name}
+          </Link>
+          <span className="text-xs font-medium text-ink-soft">{key}</span>
+        </div>
       </div>
       <div className="flex min-h-6 flex-wrap items-center gap-2.5">
         {archivedAt ? <Badge>Archived</Badge> : <Badge tone={look.tone}>{look.name}</Badge>}

@@ -2,6 +2,7 @@
 
 Milestone 11, built before Milestone 10. Everything that the API can do so far now has a page: sign-in, organizations,
 members, projects, boards, tasks, files, live updates, notifications, settings and billing. The pages of the [assistant](../ai/README.md) came with Milestone 10.
+After that the whole app got a new look, a bar at the top with instant search and **Create**, a new first page, and a summary for each project.
 
 ## Try it
 
@@ -59,15 +60,36 @@ apps/web/
 | `/`, `/pricing` | For visitors |
 | `/register`, `/login`, `/password/...`, `/invitations/accept` | Accounts, and the links from our emails |
 | `/start`, `/orgs` | Leads on after signing in: to the last organization, an invitation, or creating one |
-| `/orgs/{orgId}` | Your tasks and projects |
+| `/orgs/{orgId}` | Your tasks by how pressing they are, your projects, and what is new |
 | `.../tasks`, `.../tasks/{taskId}` | Tasks of all projects, with search and filters; one task |
-| `.../projects`, `.../projects/{projectId}/...` | `board`, `list`, `milestones`, `people`, `settings` |
+| `.../projects`, `.../projects/{projectId}/...` | `summary`, `board`, `list`, `milestones`, `people`, `settings` |
 | `.../members`, `.../teams`, `.../notifications` | People, invitations, teams, news |
 | `.../assistant`, `.../assistant/{conversationId}` | Questions, answers, and suggestions to accept |
 | `.../settings/...` | `general`, `security`, `roles`, `labels`, `notifications`, `assistant`, `billing`, `audit` |
 | `/account/...` | Name, colours, password, two-step sign-in, sessions |
 
 `?task={taskId}` opens a task beside a board or list. Filters are in the address too, so a view can be sent to someone.
+
+The bar at the top is on every page of an organization. `Ctrl K` goes to its search, which shows projects and tasks while someone types;
+Enter shows every match on the page of tasks. **Create** makes a task in any project.
+
+## The look
+
+Everything comes from a few shared parts, so a new page fits in without styling of its own.
+
+| Part | Where | Rule |
+|---|---|---|
+| Colours, corners, shadows | `src/app/globals.css` | Every colour has a light and a dark value under one name, such as `bg-panel`. Other colours do not exist |
+| `Card`, `Panel`, `Rows`, `Table` | `src/ui` | `Card` for one of several things on an overview, `Rows` for lists |
+| `Tile`, `Avatar` | `src/ui` | A project is a square and a person is a circle. The ID decides the colour, so it is the same for everyone |
+| `StatusChip`, `PriorityIcon`, `TaskMark` | `features/tasks/bits.tsx` | A state is never shown by its colour alone |
+| Charts | `features/projects/summary-charts.tsx` | HTML and SVG without a library. Every number is also written out or in a table, and leads to its tasks |
+
+The structure follows what people know from Jira: projects at the side, tabs for the views of a project, a board of cards, and a task with its
+details at the right. Name, logo, colours and texts are our own, and the icons are the free ones of Lucide.
+
+The colours of the charts were checked with a script for people who see fewer colours. Yellow is too pale to stand alone on white, so its
+name and number stand next to the ring.
 
 ## The way of a change
 
@@ -140,6 +162,11 @@ Using the API for real showed what was missing.
 | `GET /v1/me/invitations`, `POST /v1/me/invitations/{invitationId}/accept` | Someone who registers after an invitation no longer needs its link a second time |
 | `GET .../projects/{projectId}/board` | Takes filters: assignee, priority, label, milestone |
 | Notification `task.due_soon` | In the morning before a task is due, in the time zone of the organization, its assignee is told |
+| `GET .../projects/{projectId}/summary` | Counts by status, priority, person and week. Counting in the browser would need every task |
+| `GET .../projects/{projectId}/activity` | What happened in a whole project, newest first |
+
+The summary shows how much open work each person has, which everybody sees on the board anyway. It does not say how much anyone got done:
+that is a statistic about individuals, which an organization must switch on first.
 
 ## Adding a page
 
@@ -174,7 +201,7 @@ both must be on the same site, such as `app.example.com` and `api.example.com`. 
 
 ```bash
 pnpm test                  # with all other unit tests; 2 seconds
-pnpm test:e2e              # builds, starts everything on ports of its own, 41 tests; about 4 minutes
+pnpm test:e2e              # builds, starts everything on ports of its own, 54 tests; about 5 minutes
 ```
 
 `pnpm test:e2e` uses the Chrome on your computer. While writing tests, leave the product running and repeat only one file:
@@ -189,32 +216,38 @@ STACK_RUNNING=1 pnpm exec playwright test board.spec.ts --headed   # terminal 2,
 |---|---|
 | [start.spec.ts](../../apps/web/e2e/start.spec.ts) | From the first page to a task on a board; password reset; unknown pages; the security policy |
 | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Moving cards in three ways, filters, two people at once, reading only |
+| [overview.spec.ts](../../apps/web/e2e/overview.spec.ts) | The summary and its live numbers, the first page, searching and creating from every page, faces as filters, the folded menu |
 | [task.spec.ts](../../apps/web/e2e/task.spec.ts) | A whole task, mentions, files with the virus check, two people changing the same thing, scripts hidden in texts and names |
 | [members.spec.ts](../../apps/web/e2e/members.spec.ts) | Invitation, changing and losing access while the page is open, full plan, own role |
 | [account.spec.ts](../../apps/web/e2e/account.spec.ts) | Two-step sign-in, new password, many tabs at once, sensitive steps, required two-step sign-in |
 | [billing.spec.ts](../../apps/web/e2e/billing.spec.ts) | Every state of a subscription, with invented answers of the API |
 | [failures.spec.ts](../../apps/web/e2e/failures.spec.ts) | No network, blocked WebSockets, a lost answer, a server in trouble |
-| [accessibility.spec.ts](../../apps/web/e2e/accessibility.spec.ts) | Pages and dialogs in light, dark and on a phone 360 pixels wide, checked with axe |
+| [accessibility.spec.ts](../../apps/web/e2e/accessibility.spec.ts) | Pages, dialogs and search results in light, dark and on a phone 360 pixels wide, checked with axe |
 
 Every browser test also fails if React, the security policy or a script reports an error.
 
-We broke the code on purpose in 34 places: 25 for the unit tests and 9 for the browser tests. One was not noticed at first; it
-has a test now.
+We broke the code on purpose in 41 places: 32 for the unit tests and 9 for the browser tests. Two were not noticed at first; they
+have tests now.
 
 ## Measured
 
-On this computer, with an organization of 20 tasks:
+On this computer, with an organization of 30 tasks:
 
 | Step | API requests that count for the organization |
 |---|---|
-| Open the first page | 6 |
-| Load a board or list from nothing | 8 |
-| Open a task beside it | 4 |
+| Open the first page | 7 |
+| Load a board, a list or a summary from nothing | 10 |
+| Change from the board to the summary | 2 |
+| Open a task beside it | 5 |
 | Close it, or go back to the board | 0 |
+| Search | 1 for each pause while typing |
 
-The Free plan allows 120 a minute for the whole organization, which is 30 tasks opened by everyone together. Five people who work
+The Free plan allows 120 a minute for the whole organization, which is 24 tasks opened by everyone together. Five people who work
 at a normal speed stay below that. Beyond it, pages keep what they show, wait and ask again by themselves. Milestone 12
 measures it with many people.
+
+The summary of a project with 20,000 tasks takes the API 95 ms, and with 1,000 tasks 28 ms. That is why it counts when someone asks and
+not in advance.
 
 The first page loads about 345 kB of scripts, compressed. Later pages add little to that. The container needs 112 MB of memory.
 
@@ -236,8 +269,9 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 
 - **Buying a plan was not tried with the real Stripe.** The pages were tested with invented answers.
 - One switch of the API has no page yet, because nothing uses it: statistics about individuals.
-- **Reports and statistics have no pages and belong to no milestone**, although the brief asks for them. The tables exist. It needs a
-  decision.
+- **Reports over several projects and statistics have no pages and belong to no milestone**, although the brief asks for them. The summary of
+  a project covers a part. The tables exist. It needs a decision.
+- There is no calendar and no timeline of tasks yet.
 - Tested in Chrome and Chromium only, not in Firefox or Safari.
 - Programs find about a third of the problems that people with disabilities have. Nobody has tried it with a screen reader yet.
 - English only. Dates and numbers are also in English.

@@ -12,6 +12,7 @@ export function ListControls() {
       <Picker
         label="Due"
         look="filter"
+        active={due !== undefined}
         value={due ?? 'any'}
         options={[
           { value: 'any', label: 'Any time' },
@@ -22,13 +23,12 @@ export function ListControls() {
           change({ due: value === 'overdue' || value === 'week' ? value : null });
         }}
       >
-        <span className={due ? 'font-medium' : ''}>
-          {due === 'overdue' ? 'Overdue' : due === 'week' ? 'In the next 7 days' : 'Due'}
-        </span>
+        {due === 'overdue' ? 'Overdue' : due === 'week' ? 'In the next 7 days' : 'Due'}
       </Picker>
       <Picker
         label="Open or finished"
         look="filter"
+        active={state !== 'open'}
         value={state}
         options={[
           { value: 'open', label: 'Open tasks' },

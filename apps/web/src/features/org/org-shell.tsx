@@ -4,7 +4,6 @@ import { Dialog as Drawer } from '@base-ui/react/dialog';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
-  Bot,
   Check,
   ChevronsUpDown,
   CreditCard,
@@ -12,15 +11,18 @@ import {
   House,
   ListTodo,
   Menu as MenuIcon,
-  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
   Settings,
+  Sparkles,
   UsersRound,
   UserRound,
   X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 
@@ -33,12 +35,17 @@ import { useApi, useServices } from '@/services';
 import { Button, ButtonLink, buttonClass, IconButton } from '@/ui/button';
 import { Logo } from '@/ui/logo';
 import { Menu, MenuGroup, MenuLink } from '@/ui/menu';
+import { useOpen } from '@/ui/dialog';
 import { Notice } from '@/ui/notice';
 import { Skeleton } from '@/ui/loaded';
+import { Tile } from '@/ui/tile';
 import { Title } from '@/ui/title';
+import { NewTaskDialog } from '../tasks/new-task-dialog';
 import { MfaRequired } from './mfa-required';
 import { OrgProvider, useLivePlace, useOrg, useOrgState } from './org-context';
 import { useOrganizations } from './organizations';
+import { Search } from './search';
+import { useSidebar } from './sidebar-store';
 
 export function OrgShell({ orgId, children }: { orgId: string; children: ReactNode }) {
   const { state, error, queries } = useOrgState(orgId);
@@ -101,17 +108,42 @@ function Shell({ children }: { children: ReactNode }) {
   const [menuAt, setMenuAt] = useState<string | null>(null);
   // Going to another page closes the menu, because it was opened on this one.
   const menuOpen = menuAt === path;
+  const { folded, toggle } = useSidebar();
   return (
-    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div>
       <a
         href="#content"
         className="sr-only z-50 rounded-md bg-brand px-3 py-2 text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <div className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-line bg-sunken lg:block">
-        <Sidebar />
-      </div>
+      <header className="sticky top-0 z-30 flex h-bar items-center gap-2 border-b border-line bg-chrome px-3">
+        <IconButton
+          label="Menu"
+          className="lg:hidden"
+          onClick={() => {
+            setMenuAt(path);
+          }}
+        >
+          <MenuIcon />
+        </IconButton>
+        <div className="hidden w-61 shrink-0 items-center gap-1 lg:flex">
+          <IconButton label={folded ? 'Show the menu' : 'Hide the menu'} onClick={toggle}>
+            {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </IconButton>
+          <OrganizationSwitcher />
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+          <Search />
+          <CreateButton />
+        </div>
+        <ConnectionNote />
+        <div className="flex shrink-0 items-center justify-end gap-1 lg:min-w-40">
+          <AssistantLink />
+          <NotificationsLink />
+          <UserMenu />
+        </div>
+      </header>
       <Drawer.Root
         open={menuOpen}
         onOpenChange={(open) => {
@@ -120,7 +152,7 @@ function Shell({ children }: { children: ReactNode }) {
       >
         <Drawer.Portal>
           <Drawer.Backdrop className="fixed inset-0 z-40 bg-black/35 lg:hidden" />
-          <Drawer.Popup className="fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-line bg-sunken outline-none lg:hidden">
+          <Drawer.Popup className="fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-line bg-chrome outline-none lg:hidden">
             <Drawer.Title className="sr-only">Menu</Drawer.Title>
             <Drawer.Close
               render={
@@ -133,29 +165,53 @@ function Shell({ children }: { children: ReactNode }) {
           </Drawer.Popup>
         </Drawer.Portal>
       </Drawer.Root>
-      <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex h-13 items-center gap-2 border-b border-line bg-panel px-3 sm:px-5">
-          <IconButton
-            label="Menu"
-            className="lg:hidden"
-            onClick={() => {
-              setMenuAt(path);
-            }}
-          >
-            <MenuIcon />
-          </IconButton>
-          <SearchField />
-          <ConnectionNote />
-          <div className="ml-auto flex items-center gap-1">
-            <NotificationsLink />
-            <UserMenu />
+      <div className={folded ? undefined : 'lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]'}>
+        {folded ? null : (
+          <div className="sticky top-bar hidden h-[calc(100dvh-var(--spacing-bar))] overflow-y-auto border-r border-line bg-chrome lg:block">
+            <Sidebar />
           </div>
-        </header>
-        <main id="content" tabIndex={-1} className="outline-none">
+        )}
+        <main id="content" tabIndex={-1} className="min-w-0 outline-none">
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+/** Adds a task from wherever someone is, to the project they are looking at. */
+function CreateButton() {
+  const creating = useOpen();
+  const { projectId } = useParams<{ projectId?: string }>();
+  return (
+    <>
+      <Button
+        look="primary"
+        size="sm"
+        aria-label="Create a task"
+        className="h-8.5 max-sm:w-9 max-sm:px-0"
+        onClick={creating.show}
+      >
+        <Plus aria-hidden />
+        <span className="max-sm:hidden">Create</span>
+      </Button>
+      <NewTaskDialog {...creating} projectId={projectId ?? null} />
+    </>
+  );
+}
+
+function AssistantLink() {
+  const { orgId } = useOrg();
+  if (!useCanAsk()) return null;
+  return (
+    <Link
+      href={`/orgs/${orgId}/assistant`}
+      aria-label="Ask the assistant"
+      title="Ask the assistant"
+      className={buttonClass({ look: 'quiet', size: 'icon' }, 'max-md:hidden')}
+    >
+      <Sparkles aria-hidden />
+    </Link>
   );
 }
 
@@ -173,12 +229,15 @@ function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
         }),
       ),
   });
+  const mine = projects.data?.data ?? [];
   return (
     <div className="flex min-h-full flex-col gap-4 p-3">
-      <div className={inDrawer ? 'pr-10' : undefined}>
-        <OrganizationSwitcher />
-      </div>
-      <nav aria-label="Main" className="grid gap-4">
+      {inDrawer ? (
+        <div className="pr-10">
+          <OrganizationSwitcher />
+        </div>
+      ) : null}
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-4">
         <ul className="grid gap-0.5">
           <NavItem href={base} icon={<House />} exact>
             Home
@@ -186,20 +245,41 @@ function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
           <NavItem href={`${base}/tasks`} icon={<ListTodo />}>
             Tasks
           </NavItem>
+          {canAsk ? (
+            <NavItem href={`${base}/assistant`} icon={<Sparkles />}>
+              Assistant
+            </NavItem>
+          ) : null}
+        </ul>
+        <ul className="grid gap-0.5">
           <NavItem href={`${base}/projects`} icon={<FolderKanban />} exact>
             Projects
           </NavItem>
+          {mine.length > 0 ? (
+            <li>
+              <ul aria-label="Your projects" className="ml-4 grid gap-0.5 border-l border-line pl-2">
+                {mine.map(({ id, key, name }) => (
+                  <NavItem
+                    key={id}
+                    href={`${base}/projects/${id}`}
+                    icon={<Tile id={id} text={key} size="xs" />}
+                  >
+                    {name}
+                  </NavItem>
+                ))}
+              </ul>
+            </li>
+          ) : null}
+        </ul>
+        <ul className="grid gap-0.5">
           <NavItem href={`${base}/members`} icon={<UserRound />}>
             Members
           </NavItem>
           <NavItem href={`${base}/teams`} icon={<UsersRound />}>
             Teams
           </NavItem>
-          {canAsk ? (
-            <NavItem href={`${base}/assistant`} icon={<Bot />}>
-              Assistant
-            </NavItem>
-          ) : null}
+        </ul>
+        <ul className="mt-auto grid gap-0.5 border-t border-line pt-3">
           {can('billing.read') ? (
             <NavItem href={`${base}/settings/billing`} icon={<CreditCard />}>
               Plan and billing
@@ -209,22 +289,6 @@ function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
             Settings
           </NavItem>
         </ul>
-        {projects.data && projects.data.data.length > 0 ? (
-          <div className="grid gap-1">
-            <h2 className="px-2 text-[0.8125rem] text-ink-soft">Your projects</h2>
-            <ul className="grid gap-0.5">
-              {projects.data.data.map(({ id, key, name }) => (
-                <NavItem
-                  key={id}
-                  href={`${base}/projects/${id}`}
-                  icon={<span className="w-8 truncate font-mono text-[0.6875rem] text-ink-soft">{key}</span>}
-                >
-                  {name}
-                </NavItem>
-              ))}
-            </ul>
-          </div>
-        ) : null}
       </nav>
     </div>
   );
@@ -249,10 +313,8 @@ function NavItem({ href, icon, exact, except, children }: NavItemProps) {
         href={href}
         aria-current={current ? 'page' : undefined}
         className={clsx(
-          'flex h-8 items-center gap-2.5 rounded-md px-2 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0',
-          current
-            ? 'bg-brand-wash font-medium text-brand-ink'
-            : 'text-ink hover:bg-hover [&_svg]:text-ink-soft',
+          'flex h-8 items-center gap-2.5 rounded-md px-2 font-medium transition-colors duration-100 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0',
+          current ? 'bg-brand-wash text-brand-ink' : 'text-ink-soft hover:bg-hover hover:text-ink',
         )}
       >
         {icon}
@@ -269,7 +331,7 @@ function OrganizationSwitcher() {
     <Menu
       align="start"
       trigger={
-        <Button look="quiet" className="w-full justify-start px-2! text-ink">
+        <Button look="quiet" size="sm" className="min-w-0 flex-1 justify-start px-1.5! text-ink">
           <Logo className="size-6!" />
           <span className="min-w-0 flex-1 truncate text-left font-semibold">{org.name}</span>
           <ChevronsUpDown aria-hidden />
@@ -292,34 +354,6 @@ function OrganizationSwitcher() {
   );
 }
 
-function SearchField() {
-  const { orgId } = useOrg();
-  const router = useRouter();
-  return (
-    <form
-      role="search"
-      className="w-full max-w-sm min-w-0"
-      action={(data) => {
-        const q = data.get('q');
-        if (typeof q === 'string' && q.trim())
-          router.push(`/orgs/${orgId}/tasks?q=${encodeURIComponent(q.trim())}`);
-      }}
-    >
-      <label className="flex h-8 items-center gap-2 rounded-md border border-transparent bg-hover px-2.5 focus-within:border-line-strong focus-within:bg-panel pointer-coarse:h-10">
-        <Search aria-hidden className="size-4 shrink-0 text-ink-soft" />
-        <span className="sr-only">Search tasks</span>
-        <input
-          name="q"
-          type="search"
-          maxLength={200}
-          placeholder="Search tasks, or go to WEB-42"
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-soft pointer-coarse:text-base"
-        />
-      </label>
-    </form>
-  );
-}
-
 /** Says when live updates stopped, because then the screen may be out of date. Not during the first seconds. */
 function ConnectionNote() {
   const { liveStatus } = useServices();
@@ -336,7 +370,10 @@ function ConnectionNote() {
     };
   }, [connected]);
   return (
-    <p role="status" className="hidden text-[0.8125rem] whitespace-nowrap text-ink-soft md:block">
+    <p
+      role="status"
+      className="hidden rounded-full bg-warn-wash px-2.5 py-1 text-xs font-medium whitespace-nowrap text-warn empty:hidden md:block"
+    >
       {!connected && late ? 'Live updates are paused. Reconnecting…' : null}
     </p>
   );
@@ -365,7 +402,7 @@ function NotificationsLink() {
       {count > 0 ? (
         <span
           aria-hidden
-          className="absolute -top-0.5 left-1/2 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.625rem] font-semibold text-white"
+          className="absolute -top-0.5 left-1/2 flex h-4 min-w-4 items-center justify-center rounded-full bg-bad px-1 text-[0.625rem] font-semibold text-panel ring-2 ring-chrome"
         >
           {shown}
         </span>
