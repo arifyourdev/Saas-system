@@ -23,8 +23,8 @@ curl -i http://localhost:3000/v1/auth/register -H 'origin: http://localhost:3100
   -H 'content-type: application/json' -d '{"email":"you@example.com"}'
 ```
 
-Open <http://localhost:8025> to read the email. The token is the part after `#token=`; the page it points to
-arrives with the web app in Milestone 11. Until then, finish by hand:
+Open <http://localhost:8025> to read the email. Its link opens the [web app](../web/README.md). To finish without it, take the
+token, which is the part after `#token=`:
 
 ```bash
 curl -i http://localhost:3000/v1/auth/register/complete -H 'origin: http://localhost:3100' \
@@ -91,8 +91,8 @@ The [API description](../api/openapi.json) has every field.
 
 | Group | Endpoints |
 |---|---|
-| Sign-in, `/v1/auth` | `register`, `register/complete`, `login`, `login/mfa`, `refresh`, `logout`, `password/forgot`, `password/reset`, `oauth/{provider}` |
-| Own account, `/v1/me` | Profile, password, sessions, login history, two-step sign-in, recovery codes, linked identities, `reauthenticate` |
+| Sign-in, `/v1/auth` | `options`, `register`, `register/complete`, `login`, `login/mfa`, `refresh`, `logout`, `password/forgot`, `password/reset`, `oauth/{provider}` |
+| Own account, `/v1/me` | Profile, name, password, sessions, login history, two-step sign-in, recovery codes, linked identities, `reauthenticate` |
 | Organization, `/v1/orgs/{orgId}` | `me` (own permissions), `roles`, `members/{userId}/role` |
 | Keys | `/.well-known/jwks.json`, so the AI service can verify tokens but not create them |
 

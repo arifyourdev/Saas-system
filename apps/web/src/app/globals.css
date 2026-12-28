@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+
+/*
+ * Every color has a light and a dark value. The browser picks one by color-scheme, so switching needs no script and
+ * no second set of class names. Text on its background always has a contrast of at least 4.5 to 1; the browser tests
+ * check that.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Surfaces, from the page itself to what floats above it. */
+  --color-page: light-dark(oklch(97.6% 0.004 250), oklch(17.5% 0.012 255));
+  --color-panel: light-dark(#fff, oklch(20.8% 0.013 255));
+  --color-raised: light-dark(#fff, oklch(25% 0.015 255));
+  --color-sunken: light-dark(oklch(95.4% 0.006 250), oklch(15.5% 0.012 255));
+  --color-hover: light-dark(oklch(94% 0.009 250), oklch(27.5% 0.017 255));
+
+  --color-line: light-dark(oklch(90.5% 0.01 250), oklch(30.5% 0.016 255));
+  --color-line-strong: light-dark(oklch(62% 0.02 250), oklch(55% 0.02 255));
+
+  --color-ink: light-dark(oklch(24% 0.025 255), oklch(94% 0.008 250));
+  --color-ink-soft: light-dark(oklch(45% 0.022 255), oklch(76% 0.014 250));
+
+  --color-brand: light-dark(oklch(47% 0.155 258), oklch(56% 0.16 258));
+  --color-brand-strong: light-dark(oklch(40% 0.145 258), oklch(51% 0.16 258));
+  --color-brand-ink: light-dark(oklch(45% 0.16 258), oklch(78% 0.105 255));
+  --color-brand-wash: light-dark(oklch(95.5% 0.022 255), oklch(28% 0.055 258));
+
+  /* Meaning, not decoration. */
+  --color-good: light-dark(oklch(45% 0.105 155), oklch(79% 0.13 155));
+  --color-good-wash: light-dark(oklch(95.5% 0.032 155), oklch(27% 0.04 155));
+  --color-warn: light-dark(oklch(47% 0.105 65), oklch(82% 0.125 78));
+  --color-warn-wash: light-dark(oklch(96% 0.04 85), oklch(28.5% 0.045 70));
+  --color-bad: light-dark(oklch(49% 0.185 27), oklch(77% 0.13 24));
+  --color-bad-wash: light-dark(oklch(96.2% 0.02 25), oklch(28% 0.06 25));
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
+  --shadow-card: 0 1px 2px light-dark(oklch(24% 0.025 255 / 9%), oklch(0% 0 0 / 35%));
+  --shadow-float: 0 12px 32px -8px light-dark(oklch(24% 0.025 255 / 26%), oklch(0% 0 0 / 65%));
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+  [data-theme='dark'] {
+    color-scheme: dark;
+  }
+  html {
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  * {
+    border-color: var(--color-line);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-ink);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* What people write in Markdown. */
+@layer components {
+  .prose {
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    & > * + * {
+      margin-top: 0.7em;
+    }
+    & :is(h1, h2, h3, h4) {
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    & h1 {
+      font-size: 1.25em;
+    }
+    & h2 {
+      font-size: 1.12em;
+    }
+    & ul:not(.contains-task-list) {
+      list-style: disc;
+      padding-left: 1.4em;
+    }
+    & ol {
+      list-style: decimal;
+      padding-left: 1.6em;
+    }
+    & a {
+      color: var(--color-brand-ink);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    & code {
+      background: var(--color-sunken);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 0.1em 0.3em;
+    }
+    & pre {
+      background: var(--color-sunken);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+      padding: 0.75em 1em;
+    }
+    & pre code {
+      background: none;
+      padding: 0;
+    }
+    & blockquote {
+      border-left: 3px solid var(--color-line);
+      color: var(--color-ink-soft);
+      padding-left: 0.9em;
+    }
+    & table {
+      border-collapse: collapse;
+      display: block;
+      overflow-x: auto;
+    }
+    & :is(th, td) {
+      border: 1px solid var(--color-line);
+      padding: 0.3em 0.6em;
+      text-align: left;
+    }
+  }
+}
+
+@utility truncate-lines-* {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: --value(integer);
+  overflow: hidden;
+}

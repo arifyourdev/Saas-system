@@ -46,3 +46,26 @@ SELECT test.ok(app.delete_old_notifications(2) = 2 AND app.delete_old_notificati
 RESET ROLE;
 SELECT test.ok(count(*) = 3, 'those of the last 90 days stay') FROM core.notifications;
 ROLLBACK;
+
+-- Reminders. The fixture has three open tasks in each organization, all of 'dev'. It is 08:30 in New York, 12:30 UTC.
+BEGIN;
+UPDATE core.organizations SET settings = '{"timezone": "America/New_York"}' WHERE id = test.id('a', 'org');
+UPDATE core.organizations SET settings = '{"timezone": "No/Such_Place"}' WHERE id = test.id('b', 'org');
+UPDATE core.tasks SET due_date = '2031-07-02';
+UPDATE core.tasks SET completed_at = now() WHERE id = test.id('a', 'task2');
+UPDATE core.tasks SET due_date = '2031-07-01' WHERE id = test.id('a', 'task3');
+SET LOCAL ROLE app_system;
+SELECT test.ok(app.request_due_reminders('2031-07-01 12:30Z') = 1, 'only open tasks of someone, due tomorrow, where it is morning');
+SELECT test.ok(app.request_due_reminders('2031-07-01 14:30Z') = 0, 'asking again two hours later adds nothing');
+SELECT test.ok(app.request_due_reminders('2031-07-01 08:30Z') = 3, 'an unknown time zone counts as UTC and stops nobody else');
+RESET ROLE;
+SELECT test.ok(count(*) = 1 AND bool_and(aggregate_id = test.id('a', 'task1') AND payload = '{"dueDate": "2031-07-02"}'
+    AND id::text ~ '^.{8}-.{4}-8.{3}-8.{3}-.{12}$'), 'the event names the task and the day')
+  FROM core.outbox_events WHERE type = 'task.due_soon' AND org_id = test.id('a', 'org');
+UPDATE core.tasks SET due_date = '2031-08-02';
+UPDATE core.projects SET archived_at = now() WHERE org_id = test.id('b', 'org');
+SET LOCAL ROLE app_system;
+SELECT test.ok(app.request_due_reminders('2031-08-01 08:30Z') = 0, 'nothing for archived projects');
+SET LOCAL ROLE app_core;
+SELECT test.throws('SELECT app.request_due_reminders()', '42501', 'the application cannot ask for reminders');
+ROLLBACK;

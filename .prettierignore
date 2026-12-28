@@ -3,3 +3,8 @@ pnpm-lock.yaml
 docs
 db
 apps/core/src/platform/database/schema.ts
+apps/web/.next
+apps/web/next-env.d.ts
+apps/web/src/api/schema.d.ts
+apps/web/test-results
+apps/web/playwright-report

@@ -1,0 +1,45 @@
+'use client';
+
+import type { Board, Task, TaskDetail } from '@saas/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { useServices } from '@/services';
+import { useOrg } from '../org/org-context';
+
+const replaceIn = (board: Board | undefined, task: Task): Board | undefined =>
+  board && {
+    columns: board.columns.map((column) => ({
+      ...column,
+      tasks: column.tasks.map((other) => (other.id === task.id ? { ...other, ...task } : other)),
+    })),
+  };
+
+/** Puts a changed task everywhere it is shown, so that the page need not wait for the server to say it again. */
+export function useTaskCache() {
+  const queryClient = useQueryClient();
+  const { knownVersions } = useServices();
+  const { keys } = useOrg();
+  const show = (task: TaskDetail) => {
+    queryClient.setQueryData(keys.task(task.id).detail, task);
+    queryClient.setQueriesData<Board>({ queryKey: keys.project(task.projectId).board }, (board) =>
+      replaceIn(board, task),
+    );
+  };
+  return {
+    show,
+    /** After the server confirmed a change. */
+    confirm: (task: TaskDetail) => {
+      knownVersions.saw(task);
+      show(task);
+      void queryClient.invalidateQueries({ queryKey: keys.tasks });
+      void queryClient.invalidateQueries({ queryKey: keys.task(task.id).activity });
+    },
+    /** After a change that affects more than the task itself. */
+    recount: (projectId: string) => {
+      const project = keys.project(projectId);
+      for (const queryKey of [project.board, project.detail, project.milestones, keys.tasks]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  };
+}

@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import type { Invitation, InvitationPreview, InvitationQuery, InvitationStatus } from '@saas/contracts';
+import type {
+  Invitation,
+  InvitationPreview,
+  InvitationQuery,
+  InvitationStatus,
+  OrganizationSummary,
+} from '@saas/contracts';
 import { sql } from 'kysely';
 
 import { AttemptLimiter } from '../../../platform/cache/attempt-limiter.js';
 import { Keyring, sha256 } from '../../../platform/crypto/keyring.js';
-import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
+import { CoreDb, type TenantTx, type Tx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { isConstraint } from '../../../platform/errors/problem.js';
 import { appendEvent } from '../../../platform/events/event.js';
@@ -168,8 +174,35 @@ export class Invitations {
   }
 
   /** Accepting twice gives the same answer, because the first one may have been lost. */
-  async accept({ userId }: Principal, token: string): Promise<{ id: string; slug: string; name: string }> {
-    const { orgId, id } = await this.find(token);
+  async accept(principal: Principal, token: string): Promise<OrganizationSummary> {
+    return await this.join(principal, await this.find(token));
+  }
+
+  /** What the caller's own address was invited to. They have proved that it is theirs, so they need no link. */
+  async listMine({ userId }: Principal) {
+    const rows = await this.db.user(userId, selectMine);
+    return {
+      data: rows.map((row) => ({
+        id: row.invitation_id,
+        organizationName: row.organization_name,
+        invitedBy: row.invited_by,
+        roleName: row.role_name,
+        expiresAt: row.expires_at.toISOString(),
+      })),
+    };
+  }
+
+  async acceptMine(principal: Principal, id: string): Promise<OrganizationSummary> {
+    const rows = await this.db.user(principal.userId, selectMine);
+    const mine = rows.find((row) => row.invitation_id === id);
+    if (!mine) throw new AppError('not_found');
+    return await this.join(principal, { orgId: mine.org_id, id });
+  }
+
+  private async join(
+    { userId }: Principal,
+    { orgId, id }: { orgId: string; id: string },
+  ): Promise<OrganizationSummary> {
     return await this.changes.inTurn({ orgId, userId }, async (tx) => {
       const invitation = await readInvitation(tx, orgId, id);
       const organization = await tx
@@ -295,6 +328,18 @@ export class Invitations {
     await appendEvent(tx, { type: invitationSent, orgId, aggregateId: id, payload: {} });
   }
 }
+
+interface MyInvitation {
+  org_id: string;
+  invitation_id: string;
+  organization_name: string;
+  invited_by: string;
+  role_name: string;
+  expires_at: Date;
+}
+
+const selectMine = async (tx: Tx): Promise<MyInvitation[]> =>
+  (await sql<MyInvitation>`select * from app.my_invitations()`.execute(tx)).rows;
 
 const selectInvitations = (tx: TenantTx, orgId: string) =>
   tx

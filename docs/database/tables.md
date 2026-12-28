@@ -752,6 +752,7 @@ Unique constraints and indexes:
 - primary key `btree (org_id, id)`
 - unique `btree (org_id, lower(email)) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))`
 - unique `btree (token_hash)`
+- `btree (lower(email)) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))`
 - `btree (org_id, role_id)`
 
 Checks:

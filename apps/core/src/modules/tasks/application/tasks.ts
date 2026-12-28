@@ -19,7 +19,15 @@ import { canOpenProject, readVisibleProjectIds, requireInProject } from '../../a
 import { rankBetween } from '../domain/rank.js';
 import { recordActivity } from './activity.js';
 import { boardOrder, isClosed, lastRank, lockBoard } from './board.js';
-import { dateText, readTask, requireInTask, selectTasks, toTask, watch } from './task-queries.js';
+import {
+  dateText,
+  filterTasks,
+  readTask,
+  requireInTask,
+  selectTasks,
+  toTask,
+  watch,
+} from './task-queries.js';
 import { readStatus, readStatuses } from './workflow-queries.js';
 
 /** More than anyone reads. The database function stops at the same number. */
@@ -54,7 +62,7 @@ export class Tasks {
       const { projectId, q, cursor, limit, sort } = query;
       if (projectId && !visible.includes(projectId)) throw new AppError('not_found');
       const projectIds = projectId ? [projectId] : visible;
-      let found = selectTasks(tx, orgId, projectIds, visible).where(filters(access, query));
+      let found = selectTasks(tx, orgId, projectIds, visible).where(filterTasks(access, query));
 
       if (q !== undefined) {
         const ids = await search(tx, orgId, q, projectIds);
@@ -316,32 +324,6 @@ function differences(before: Fields, after: Fields): Record<string, Json> {
     // A description can be long, and the history is for reading.
     changed.map((key) => [key, key === 'description' ? true : [before[key], after[key]]]),
   );
-}
-
-function filters({ userId }: OrgAccess, query: TaskQuery) {
-  const conditions = [sql<SqlBool>`true`];
-  const add = (condition: ReturnType<typeof sql<SqlBool>>) => conditions.push(condition);
-  const { statusId, category, closed, assignee, createdBy, priority } = query;
-  const { labelId, milestoneId, parentId, dueFrom, dueTo, sort } = query;
-  if (statusId) add(sql`t.status_id = ${statusId}`);
-  if (category) add(sql`s.category = ${category}`);
-  if (closed !== undefined) add(closed ? sql`t.completed_at is not null` : sql`t.completed_at is null`);
-  if (assignee === 'none') add(sql`t.assignee_user_id is null`);
-  else if (assignee) add(sql`t.assignee_user_id = ${assignee === 'me' ? userId : assignee}`);
-  if (createdBy) add(sql`t.created_by = ${createdBy === 'me' ? userId : createdBy}`);
-  if (priority) add(sql`t.priority = ${taskPriorities.indexOf(priority)}`);
-  if (labelId) {
-    add(sql`exists (select 1 from core.task_labels l
-      where l.org_id = t.org_id and l.task_id = t.id and l.label_id = ${labelId})`);
-  }
-  if (milestoneId === 'none') add(sql`t.milestone_id is null`);
-  else if (milestoneId) add(sql`t.milestone_id = ${milestoneId}`);
-  if (parentId === 'none') add(sql`t.parent_id is null`);
-  else if (parentId) add(sql`t.parent_id = ${parentId}`);
-  if (dueFrom) add(sql`t.due_date >= ${dueFrom}::date`);
-  if (dueTo) add(sql`t.due_date <= ${dueTo}::date`);
-  if (sort === 'dueDate') add(sql`t.due_date is not null`);
-  return sql<SqlBool>`(${sql.join(conditions, sql` and `)})`;
 }
 
 /** The best matches first. Someone who types a key wants that task. */

@@ -97,19 +97,22 @@ export const taskListSchema = z
   .meta({ id: 'TaskList' });
 
 export const taskSorts = ['-createdAt', '-updatedAt', 'dueDate', '-priority', 'board'] as const;
+const narrowed = {
+  /** A person, `me` or `none`. */
+  assignee: z.union([z.uuid(), z.enum(['me', 'none'])]).optional(),
+  priority: z.enum(taskPriorities).optional(),
+  labelId: z.uuid().optional(),
+  /** A milestone or `none`. */
+  milestoneId: z.union([z.uuid(), z.literal('none')]).optional(),
+};
 export const taskQuerySchema = pageQuerySchema
   .extend({
     projectId: z.uuid().optional(),
     statusId: z.uuid().optional(),
     category: z.enum(statusCategories).optional(),
     closed: z.stringbool().optional(),
-    /** A person, `me` or `none`. */
-    assignee: z.union([z.uuid(), z.enum(['me', 'none'])]).optional(),
+    ...narrowed,
     createdBy: z.union([z.uuid(), z.literal('me')]).optional(),
-    priority: z.enum(taskPriorities).optional(),
-    labelId: z.uuid().optional(),
-    /** A milestone or `none`. */
-    milestoneId: z.union([z.uuid(), z.literal('none')]).optional(),
     /** The subtasks of one task, or `none` to leave subtasks out. */
     parentId: z.union([z.uuid(), z.literal('none')]).optional(),
     dueFrom: date.optional(),
@@ -174,14 +177,17 @@ export const moveTaskSchema = z.strictObject({
 export type MoveTask = z.infer<typeof moveTaskSchema>;
 
 export const boardQuerySchema = z.object({
-  /** Tasks for each column. Get more with GET tasks, sorted by board. */
+  ...narrowed,
+  /** Tasks for each column. Get more with GET tasks, sorted by board and with the same filters. */
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+export type BoardQuery = z.infer<typeof boardQuerySchema>;
 export const boardSchema = z
   .object({
     columns: z.array(
       z.object({
         status: workflowStatusSchema,
+        /** How many tasks match the filters. */
         total: z.number().int(),
         tasks: z.array(taskSchema),
         nextCursor: z.string().nullable(),

@@ -173,8 +173,8 @@ and now fails when that protection is broken.
 
 ## Known limits
 
-- The numbers for each plan are starting values. A Free organization of five people shares 120 requests a minute,
-  which may prove tight once the web app exists. Milestone 12 measures it.
+- The numbers for each plan are starting values. A Free organization of five people shares 120 requests a minute. In the
+  [web app](../web/README.md#measured) a board takes 8 and a task 4. Milestone 12 measures it with many people.
 - Audit history is kept for 30 days, 1 year or 3 years by plan. These periods were approved with this
   milestone.
 - Each request now makes several short Redis calls. They can be combined if Milestone 12 shows that it matters.

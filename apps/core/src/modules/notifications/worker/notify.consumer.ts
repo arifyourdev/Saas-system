@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { NotificationType, OrgPermission } from '@saas/contracts';
+import { sql } from 'kysely';
 import { z } from 'zod';
 
 import type { TenantTx, Tx } from '../../../platform/database/core-db.js';
@@ -20,6 +21,7 @@ const payloads = {
     statusId: id.optional(),
     actorUserId,
   }),
+  'task.due_soon': z.object({ dueDate: z.iso.date() }),
   'comment.created': z.object({ projectId: id, taskId: id, mentionedUserIds: z.array(id), actorUserId }),
   'project.member_set': z.object({ userId: id, role: z.tuple([id.nullable(), id]), actorUserId }),
   'file.rejected': z.object({ projectId: id, taskId: id, actorUserId: id }),
@@ -127,6 +129,13 @@ async function read(tx: TenantTx, orgId: string, event: DomainEvent): Promise<Oc
       }
       return { projectId, taskId: aggregateId, actorUserId, news };
     }
+    case 'task.due_soon': {
+      const { dueDate } = payloads[type].parse(payload);
+      const task = await readDueTask(tx, orgId, aggregateId, dueDate);
+      if (!task?.assignee_user_id) return null;
+      const news: News[] = [{ type, userIds: [task.assignee_user_id], details: { dueDate } }];
+      return { projectId: task.project_id, taskId: aggregateId, actorUserId: null, news };
+    }
     case 'comment.created':
     case 'comment.updated': {
       const { mentionedUserIds, ...rest } = payloads['comment.created'].parse(payload);
@@ -171,6 +180,19 @@ async function readWatchers(tx: TenantTx, orgId: string, taskId: string): Promis
     .where('task_id', '=', taskId)
     .execute();
   return rows.map((row) => row.user_id);
+}
+
+/** Nothing if it was finished, moved to another day or deleted while the event waited. */
+async function readDueTask(tx: TenantTx, orgId: string, taskId: string, dueDate: string) {
+  return await tx
+    .selectFrom('tasks')
+    .select(['project_id', 'assignee_user_id'])
+    .where('org_id', '=', orgId)
+    .where('id', '=', taskId)
+    .where('due_date', '=', sql<Date>`${dueDate}::date`)
+    .where('completed_at', 'is', null)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
 }
 
 async function readStatusName(tx: TenantTx, orgId: string, statusId: string): Promise<string | undefined> {

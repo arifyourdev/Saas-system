@@ -75,6 +75,7 @@ All start with `/v1/orgs/{orgId}`. The [API description](../api/openapi.json) ha
 | `comment.mentioned` | Those named in it. After an edit, only those named for the first time | Yes |
 | `comment.created` | Everyone else who watches the task | Yes |
 | `task.status_changed` | Everyone who watches the task | No |
+| `task.due_soon` | The assignee, between 8 and 11 in the morning of the day before, in the organization's time zone. Since [Milestone 11](../web/README.md) | Yes |
 | `project.added` | The person who was added | Yes |
 | `file.rejected` | Whoever uploaded a file with malware | No |
 | `billing.payment_failed`, `billing.trial_ending`, `billing.plan_ended` | Those who manage billing ([Milestone 9](../billing/README.md)) | Yes |
@@ -232,9 +233,8 @@ removing any of them alone changes nothing.
 
 - **Suspicious activity detection is still missing.** The requirements promise simple rules and alerts. The table exists,
   but no milestone includes the work. It needs a decision.
-- Nobody is reminded of due dates. This was not planned, but people will expect it.
 - Someone who passes the second factor while connected must connect again to join organizations that require it. The
-  web app can do that by itself.
+  web app does that by itself.
 - Presence shows at most 100 people for each project, and the total.
 - Notifications are deleted after 90 days.
 - The Socket.IO version of the web app must fit the one here. Both come from this repository.

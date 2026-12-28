@@ -66,7 +66,7 @@ All start with `/v1/orgs/{orgId}`. The [API description](../api/openapi.json) ha
 | `/projects/{projectId}/members`, `/teams` | `project.manage_members` to change | Who works in it, and as what |
 | `/projects/{projectId}/milestones` | `milestone.manage` to change | Goals with a date and their progress |
 | `/projects/{projectId}/statuses`, `/status-order` | `workflow.manage` to change | The columns of the board |
-| `GET /projects/{projectId}/board` | `project.read` | Every column with its first tasks |
+| `GET /projects/{projectId}/board` | `project.read` | Every column with its first tasks. Filter by `assignee`, `priority`, `labelId`, `milestoneId` |
 | `GET /tasks` | `project.read` | Filter, sort and search across projects |
 | `POST /projects/{projectId}/tasks` | `task.create` | Create a task or subtask |
 | `GET`, `PATCH`, `DELETE /tasks/{taskId}` | `project.read`, `task.update`, `task.delete` | Changing the assignee needs `task.assign` |

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Board, MoveTask, StatusCategory, TaskDetail } from '@saas/contracts';
+import type { Board, BoardQuery, MoveTask, StatusCategory, TaskDetail } from '@saas/contracts';
 import { sql } from 'kysely';
 
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
@@ -10,7 +10,7 @@ import { readPage } from '../../../platform/http/page.js';
 import { readVisibleProjectIds, requireInProject } from '../../access/index.js';
 import { rankBetween } from '../domain/rank.js';
 import { recordActivity } from './activity.js';
-import { readTask, requireInTask, selectTasks, toTask } from './task-queries.js';
+import { filterTasks, readTask, requireInTask, selectTasks, toTask } from './task-queries.js';
 import { readStatuses, readStatus } from './workflow-queries.js';
 
 /** For a list in the order of the board. The columns of a project share one sequence of positions each. */
@@ -20,26 +20,25 @@ export const boardOrder = { by: sql`t.rank`, type: 'text', id: sql`t.id` } as co
 export class Boards {
   constructor(private readonly db: CoreDb) {}
 
-  async read(access: OrgAccess, projectId: string, limit: number): Promise<Board> {
+  async read(access: OrgAccess, projectId: string, { limit, ...filter }: BoardQuery): Promise<Board> {
     return await this.db.tenant(access, async (tx) => {
       await requireInProject(tx, access, projectId, 'project.read');
       const visible = await readVisibleProjectIds(tx, access);
       const statuses = await readStatuses(tx, access.orgId, projectId);
       const totals = await tx
-        .selectFrom('tasks')
-        .select(['status_id', sql<number>`count(*)::int`.as('n')])
-        .where('org_id', '=', access.orgId)
-        .where('project_id', '=', projectId)
-        .where('deleted_at', 'is', null)
-        .groupBy('status_id')
+        .selectFrom('tasks as t')
+        .select(['t.status_id', sql<number>`count(*)::int`.as('n')])
+        .where('t.org_id', '=', access.orgId)
+        .where('t.project_id', '=', projectId)
+        .where('t.deleted_at', 'is', null)
+        .where(filterTasks(access, filter))
+        .groupBy('t.status_id')
         .execute();
       const columns: Board['columns'] = [];
       for (const status of statuses) {
-        const query = selectTasks(tx, access.orgId, [projectId], visible).where(
-          't.status_id',
-          '=',
-          status.id,
-        );
+        const query = selectTasks(tx, access.orgId, [projectId], visible)
+          .where('t.status_id', '=', status.id)
+          .where(filterTasks(access, filter));
         const { rows, nextCursor } = await readPage(query, { limit }, boardOrder);
         const total = totals.find((row) => row.status_id === status.id)?.n ?? 0;
         columns.push({ status, total, tasks: rows.map(toTask), nextCursor });

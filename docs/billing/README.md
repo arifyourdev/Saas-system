@@ -236,7 +236,7 @@ The tests also found a real mistake: after Stripe had lost a customer, a repeate
 - Thirty days after an organization closes, our copies of its invoices are erased with everything else. Stripe keeps the
   originals, which the law usually requires for years.
 - The request quota follows a change of plan within a minute.
-- The addresses `success_url` and `cancel_url` lead to pages that arrive with Milestone 11.
+- After the payment, Stripe sends the browser to the billing page of the [web app](../web/README.md), which waits for the webhook.
 
 ## Checklist
 

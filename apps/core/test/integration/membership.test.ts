@@ -157,6 +157,31 @@ describe('invitations', () => {
     );
   });
 
+  test('are found by whoever proved the address, without the link', async () => {
+    const guest = await signedIn(app);
+    const stranger = await signedIn(app);
+    const { id } = (await invite(guest.email.toUpperCase(), org.roles.admin)).body as Invitation;
+    const mine = async (b: Browser) => (await b.get('/v1/me/invitations')).body.data as { id: string }[];
+    const acceptById = (b: Browser) => b.post(`/v1/me/invitations/${id}/accept`);
+    expect(await mine(guest.b)).toEqual([
+      {
+        id,
+        organizationName: expect.any(String),
+        invitedBy: 'Olivia Owner',
+        roleName: 'Admin',
+        expiresAt: expect.any(String),
+      },
+    ]);
+    expect(await mine(stranger.b)).toEqual([]);
+    expect((await acceptById(stranger.b)).body.code).toBe('not_found');
+    expect((await acceptById(new Browser(app))).status).toBe(401);
+
+    expect((await acceptById(guest.b)).body).toMatchObject({ id: org.id });
+    expect((await guest.b.get(`${base}/me`)).body.role.name).toBe('Admin');
+    expect(await mine(guest.b)).toEqual([]);
+    expect((await acceptById(guest.b)).body.code).toBe('not_found');
+  });
+
   test('the link works only for the invited address, and once', async () => {
     const [guest, thief] = await Promise.all([signedIn(app), signedIn(app)]);
     await invite(guest.email);

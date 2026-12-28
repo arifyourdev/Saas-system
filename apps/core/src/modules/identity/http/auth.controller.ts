@@ -22,6 +22,7 @@ import {
   registerSchema,
   resetPasswordSchema,
   secondFactorSchema,
+  signInOptionsSchema,
   signInResultSchema,
   signInSchema,
   type OAuthProviderName,
@@ -89,6 +90,13 @@ export class AuthController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     return this.signedIn(reply, await this.accounts.completeRegistration(body, this.cookies.client(request)));
+  }
+
+  @Get('options')
+  @Header('cache-control', 'public, max-age=300')
+  @Endpoint({ summary: 'Which other ways to sign in are offered here', response: signInOptionsSchema })
+  options() {
+    return { oauth: this.oauth.offered() };
   }
 
   @Post('login')

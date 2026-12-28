@@ -119,8 +119,44 @@ describe('people are told about', () => {
       actor: { userId: owner.userId, displayName: 'Olivia Owner' },
       project: { id: project.id, key: project.key, name: 'Web' },
       task: { id: first.id, key: first.key, title: 'Login page' },
-      ...{ commentId: null, fileId: null, status: null, plan: null, endsAt: null, metric: null },
+      ...{ commentId: null, fileId: null, status: null, dueDate: null },
+      ...{ plan: null, endsAt: null, metric: null },
     });
+  });
+
+  test('tasks due tomorrow, once, in the morning where their organization is', async () => {
+    const day = (offset: number) => new Date(Date.UTC(2031, 2, 10 + offset)).toISOString().slice(0, 10);
+    await admin.query(`UPDATE core.organizations SET settings = '{"timezone":"Asia/Tokyo"}' WHERE id = $1`, [
+      org.id,
+    ]);
+    const mine = { assigneeUserId: ann.userId, dueDate: day(1) };
+    const due = await createTask({ ...mine, title: 'Tomorrow' });
+    const moved = await createTask({ ...mine, title: 'Moved while the event waited' });
+    await createTask({ ...mine, title: 'Later', dueDate: day(2) });
+    await createTask({ title: 'Of nobody', dueDate: day(1) });
+    await settled();
+    const before = (await inbox(ann)).length;
+    const remind = async (at: string) => {
+      const { rows } = await admin.query<{ n: number }>('SELECT app.request_due_reminders($1) AS n', [at]);
+      return rows[0]?.n;
+    };
+    expect(await remind('2031-03-09T22:59:00Z')).toBe(0); // 07:59 in Tokyo
+    await admin.query(`UPDATE core.tasks SET due_date = '2031-03-20' WHERE id = $1`, [moved.id]);
+    expect(await remind('2031-03-09T23:05:00Z')).toBe(1);
+    expect(await remind('2031-03-10T00:05:00Z')).toBe(0);
+    const news = (await inbox(ann)).slice(0, -before);
+    expect(news).toMatchObject([
+      {
+        type: 'task.due_soon',
+        task: { id: due.id },
+        dueDate: day(1),
+        actor: null,
+        project: { id: project.id },
+      },
+    ]);
+    expect((await mailTo(ann.email, /is due on|New notifications/)).Text).toContain(
+      'is due on 11 March 2031',
+    );
   });
 
   test('comments: those who are named, and then everyone else who watches', async () => {
@@ -188,6 +224,26 @@ describe('people are told about', () => {
 });
 
 describe('nobody is told about', () => {
+  test('a task that was due, but is finished, given away or moved by the time the event arrives', async () => {
+    const task = await createTask({ assigneeUserId: ann.userId, dueDate: '2031-03-11' });
+    await settled();
+    const consumer = new Notify();
+    const arrives = async (change: string) => {
+      await admin.query(`UPDATE core.tasks SET ${change} WHERE id = $1`, [task.id]);
+      const event = {
+        ...{ id: randomUUID(), type: 'task.due_soon', orgId: org.id, aggregateId: task.id },
+        ...{ aggregateVersion: null, payload: { dueDate: '2031-03-11' }, traceContext: null },
+        occurredAt: new Date().toISOString(),
+      };
+      await db.tenant({ orgId: org.id, userId: null }, (tx) => consumer.handle(tx, event));
+      return (await types(ann)).filter((type) => type === 'task.due_soon').length;
+    };
+    expect(await arrives('due_date = due_date')).toBe(1);
+    expect(await arrives(`due_date = '2031-03-12'`)).toBe(1);
+    expect(await arrives(`due_date = '2031-03-11', completed_at = now()`)).toBe(1);
+    expect(await arrives('completed_at = null, assignee_user_id = null')).toBe(1);
+  });
+
   test('what they cannot open', async () => {
     const hidden = await createProject({ visibility: 'private' });
     const task = await createTask({}, hidden.id);

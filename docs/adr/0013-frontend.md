@@ -1,6 +1,6 @@
 # ADR 0013: Next.js with TanStack Query and Zustand
 
-Status: accepted, 2026-12-27
+Status: accepted, 2026-12-27. Refined by [ADR 0019](0019-browser-talks-to-the-api.md): signed-in pages are filled in by the browser, not by server components
 
 ## 1. Context
 

@@ -104,6 +104,15 @@ describe('registration', () => {
     expect((await login(b, email)).status).toBe(200);
   });
 
+  test('the name can be changed later', async () => {
+    const { b } = await signUp();
+    const rename = (displayName: string) => b.send('PUT', '/v1/me/name', { displayName });
+    expect((await rename('  Ann Lee ')).body).toMatchObject({ displayName: 'Ann Lee', hasPassword: true });
+    expect((await b.get('/v1/me')).body.displayName).toBe('Ann Lee');
+    expect((await rename(' ')).status).toBe(400);
+    expect((await b.send('PUT', '/v1/me/name', { displayName: 'A', email: 'a@b.example' })).status).toBe(400);
+  });
+
   test('says the same for a registered address, whose owner is told by email', async () => {
     const { email } = await signUp();
     const [known, unknown] = await Promise.all([
@@ -528,6 +537,12 @@ describe('two-step sign-in', () => {
 });
 
 describe('Google and GitHub', () => {
+  test('are offered only where they are set up', async () => {
+    expect((await browser().get('/v1/auth/options')).body).toEqual({ oauth: ['google', 'github'] });
+    const without = await startApi({ GOOGLE_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '' });
+    expect((await new Browser(without).get('/v1/auth/options')).body).toEqual({ oauth: [] });
+  });
+
   const google = generateKeyPairSync('rsa', { modulusLength: 2048 });
   let person: { sub: string; email: string; email_verified: boolean; name: string };
 

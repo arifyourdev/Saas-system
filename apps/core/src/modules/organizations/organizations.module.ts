@@ -13,7 +13,11 @@ import { Members } from './application/members.js';
 import { Organizations } from './application/organizations.js';
 import { Settings } from './application/settings.js';
 import { Teams } from './application/teams.js';
-import { InvitationsController, ReceivedInvitationsController } from './http/invitations.controller.js';
+import {
+  InvitationsController,
+  MyInvitationsController,
+  ReceivedInvitationsController,
+} from './http/invitations.controller.js';
 import { MembersController } from './http/members.controller.js';
 import { OrganizationsController } from './http/organizations.controller.js';
 import { SettingsController } from './http/settings.controller.js';
@@ -31,6 +35,7 @@ export class OrganizationsModule {
         SettingsController,
         MembersController,
         InvitationsController,
+        MyInvitationsController,
         ReceivedInvitationsController,
         TeamsController,
       ],

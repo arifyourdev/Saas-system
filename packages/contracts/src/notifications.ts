@@ -7,6 +7,8 @@ import { personSchema } from './projects.js';
 export const notificationDefaults = {
   /** You were given a task. */
   'task.assigned': { inApp: true, email: true },
+  /** An open task of yours is due tomorrow. */
+  'task.due_soon': { inApp: true, email: true },
   /** A task you watch moved to another status. Frequent, so not by email. */
   'task.status_changed': { inApp: true, email: false },
   /** Someone named you in a comment. */
@@ -47,6 +49,8 @@ export const notificationSchema = z
     fileId: z.uuid().nullable(),
     /** The status a task moved to, by the name it had then. */
     status: z.string().nullable(),
+    /** The day a task is due. */
+    dueDate: z.iso.date().nullable(),
     /** The plan that a billing notification is about, by its name. */
     plan: z.string().nullable(),
     /** When the trial ends. */

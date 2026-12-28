@@ -48,6 +48,25 @@ jobs:
           pnpm generate:openapi
           git diff --exit-code
 
+  browser:
+    name: Web app in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { NEXT_TELEMETRY_DISABLED: '1' }
+    steps:
+      - uses: *checkout
+        with: { persist-credentials: false }
+      - uses: *pnpm
+      - uses: *node
+        with: *node-options
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @saas/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      # Shows every step of a failed test, with pictures. Its data is made up.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: browser-report, path: apps/web/playwright-report, retention-days: 7 }
+
   database:
     name: Migrations and database tests
     runs-on: ubuntu-latest
@@ -58,7 +77,7 @@ jobs:
       - run: sh db/test.sh
 
   image:
-    name: Container image
+    name: Container images
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,21 +90,27 @@ jobs:
           file: apps/core/Dockerfile
           tags: saas-core:local
           load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: The image starts and answers
+          cache-from: type=gha,scope=core
+          cache-to: type=gha,mode=max,scope=core
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          tags: saas-web:local
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: The images start and answer
         run: |
           node scripts/create-env.mjs
           docker compose --env-file .env -f infra/compose/compose.yaml --profile app up -d --no-build
-          for url in http://127.0.0.1:3000/v1/plans http://127.0.0.1:3002/health/ready; do
+          for url in http://127.0.0.1:3000/v1/plans http://127.0.0.1:3002/health/ready http://127.0.0.1:3100/pricing; do
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors "$url"
           done
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: saas-core:local
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
+      - uses: &trivy aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: saas-core:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
+      - uses: *trivy
+        with: { image-ref: saas-web:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
 
   secrets:
     name: Secret scan

@@ -12,3 +12,8 @@ allowBuilds:
   esbuild: false
   msgpackr-extract: false
   protobufjs: false
+
+peerDependencyRules:
+  allowedVersions:
+    # Asks for TypeScript 5. It only prints types with it, and CI compares the result on every change.
+    openapi-typescript>typescript: '6'

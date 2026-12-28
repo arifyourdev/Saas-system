@@ -9,6 +9,7 @@ import {
   invitationSchema,
   invitationTokenSchema,
   organizationSummarySchema,
+  receivedInvitationListSchema,
   type InvitationQuery,
 } from '@saas/contracts';
 import { z } from 'zod';
@@ -26,6 +27,7 @@ import { Endpoint } from '../../../platform/http/endpoint.js';
 import { Invitations } from '../application/invitations.js';
 
 const invitationParams = z.object({ orgId: z.uuid(), invitationId: z.uuid() });
+const receivedParams = z.object({ invitationId: z.uuid() });
 
 @ApiTags('Invitations')
 @Controller('orgs/:orgId/invitations')
@@ -99,5 +101,31 @@ export class ReceivedInvitationsController {
     @Body({ schema: invitationTokenSchema }) body: z.infer<typeof invitationTokenSchema>,
   ) {
     return this.invitations.accept(principal, body.token);
+  }
+}
+
+/** The same for someone who signed in without the link at hand, such as right after registering. */
+@ApiTags('Invitations')
+@SignedIn()
+@Controller('me/invitations')
+export class MyInvitationsController {
+  constructor(private readonly invitations: Invitations) {}
+
+  @Get()
+  @Endpoint({ summary: 'Open invitations to your address', response: receivedInvitationListSchema })
+  list(@CurrentUser() principal: Principal) {
+    return this.invitations.listMine(principal);
+  }
+
+  @Post(':invitationId/accept')
+  @Endpoint({
+    summary: 'Join the organization that invited your address',
+    response: organizationSummarySchema,
+  })
+  accept(
+    @CurrentUser() principal: Principal,
+    @Param({ schema: receivedParams }) { invitationId }: z.infer<typeof receivedParams>,
+  ) {
+    return this.invitations.acceptMine(principal, invitationId);
   }
 }

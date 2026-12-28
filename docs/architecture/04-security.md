@@ -37,7 +37,7 @@ availability.
 | T3 | 1 | Stolen refresh token | HttpOnly cookie, rotation on use; reuse revokes the whole session family and alerts the user | Replay test |
 | T4 | 1 | Password guessing with leaked lists | Argon2id, breached-password check, limits by account and by IP, MFA | Test with parallel guesses |
 | T5 | 1 | Lockout used to block a real user | Increasing delays instead of a hard lock; known devices are treated separately | Test |
-| T6 | 1 | Script injection through comments or names | Output encoding, sanitized Markdown, strict content security policy, no tokens in local storage | Scanner and payload tests |
+| T6 | 1 | Script injection through comments or names | Output encoding, sanitized Markdown, strict content security policy, no tokens in local storage | `task.spec.ts` and `start.spec.ts` in a real browser |
 | T7 | 1 | Cross-site request forgery | APIs use bearer tokens; the refresh cookie is SameSite, checked against Origin, and limited to one path | Test |
 | T8 | 2 | Forged or replayed payment webhook | Signature check on the raw body, no older than 5 minutes, unique event ID, state fetched from the provider | `billing.test.ts` |
 | T9 | 3 | Malicious file | Presigned upload to quarantine, size and type checks, malware scan, served as a download from a separate domain | Test files, including EICAR |

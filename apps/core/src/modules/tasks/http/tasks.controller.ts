@@ -12,6 +12,7 @@ import {
   taskListSchema,
   taskQuerySchema,
   updateTaskSchema,
+  type BoardQuery,
   type CreateTask,
   type MoveTask,
   type PageQuery,
@@ -73,9 +74,9 @@ export class TasksController {
   board(
     @CurrentAccess() access: OrgAccess,
     @Param({ schema: projectParams }) { projectId }: z.infer<typeof projectParams>,
-    @Query({ schema: boardQuerySchema }) { limit }: z.infer<typeof boardQuerySchema>,
+    @Query({ schema: boardQuerySchema }) query: BoardQuery,
   ) {
-    return this.boards.read(access, projectId, limit);
+    return this.boards.read(access, projectId, query);
   }
 
   @Get('tasks/:taskId')

@@ -8,6 +8,11 @@
 !apps/core/package.json
 !apps/core/tsconfig.json
 !apps/core/src
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/next.config.ts
+!apps/web/postcss.config.mjs
+!apps/web/src
 **/node_modules
 **/dist
 **/*.tsbuildinfo

@@ -8,11 +8,16 @@ import { FakeStripe, stripeKey } from './fake-stripe.js';
 
 const run = promisify(execFile);
 const compose = (...args: string[]) =>
-  run('docker', [
-    'compose',
-    ...['-f', 'infra/compose/compose.yaml', '-f', 'infra/compose/compose.integration.yaml'],
-    ...args,
-  ]);
+  run(
+    'docker',
+    [
+      'compose',
+      ...['-f', 'infra/compose/compose.yaml', '-f', 'infra/compose/compose.integration.yaml'],
+      ...args,
+    ],
+    // The same as in apps/web/e2e/stack.ts, or each would replace the storage of the other.
+    { env: { ...process.env, CORS_ORIGINS: 'http://localhost:3100,http://localhost:3110' } },
+  );
 
 const urls = {
   admin: 'postgres://postgres:local-admin@127.0.0.1:54321/saas',

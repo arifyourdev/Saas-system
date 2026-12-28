@@ -1,5 +1,5 @@
 # Local development environment. Passwords are local-only defaults; override them in .env.
-# `up` starts databases only. Add `--profile app` to run the built api and worker images too.
+# `up` starts databases only. Add `--profile app` to run the built images of the application too.
 name: saas
 
 x-db-passwords: &db-passwords
@@ -210,6 +210,20 @@ services:
       migrate: { condition: service_completed_successfully }
       pgbouncer: { condition: service_started }
       redis-cache: { condition: service_healthy }
+
+  web:
+    profiles: [app]
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
+    image: saas-web:local
+    # Nothing here is secret: except for the last one, browsers get to see all of it.
+    environment:
+      APP_NAME: ${APP_NAME:-SaaS System}
+      API_URL: ${API_URL:-http://localhost:3000}
+      REALTIME_URL: ${REALTIME_URL:-http://localhost:3002}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:8333}
+      API_INTERNAL_URL: http://api:3000
+    read_only: true
+    ports: ['127.0.0.1:${WEB_PORT:-3100}:3100']
 
 volumes:
   pgdata:

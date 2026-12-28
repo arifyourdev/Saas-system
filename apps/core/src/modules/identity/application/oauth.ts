@@ -51,6 +51,10 @@ export class OAuth {
     private readonly links: Links,
   ) {}
 
+  offered(): OAuthProviderName[] {
+    return Object.keys(this.providers) as OAuthProviderName[];
+  }
+
   /** The flow's secrets go into a sealed cookie, which ties the callback to the browser that started it. */
   begin(name: OAuthProviderName, linkTo?: string): { url: string; flow: string } {
     const provider = this.provider(name);

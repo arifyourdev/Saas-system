@@ -98,12 +98,15 @@ Choose what to be notified about: ${webUrl}/orgs/${orgId}/settings/notifications
 }
 
 /** Quotes titles but never what someone wrote in a comment: email is easily forwarded and kept for years. */
-function sentence({ type, actor, task, project, status, plan, endsAt, metric }: Notification): string {
+function sentence(item: Notification): string {
+  const { type, actor, task, project, status, dueDate, plan, endsAt, metric } = item;
   const who = actor ? plainName(actor.displayName) : 'Someone';
   const what = task ? `${task.key} ${plainName(task.title)}` : plainName(project?.name ?? '');
   switch (type) {
     case 'task.assigned':
       return `${who} assigned you ${what}`;
+    case 'task.due_soon':
+      return `${what} is due on ${dueDate ? day.format(new Date(dueDate)) : 'the next day'}`;
     case 'task.status_changed':
       return `${who} moved ${what} to ${plainName(status ?? '')}`;
     case 'comment.mentioned':

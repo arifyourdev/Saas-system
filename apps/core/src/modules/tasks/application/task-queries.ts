@@ -4,8 +4,9 @@ import {
   type StatusCategory,
   type Task,
   type TaskDetail,
+  type TaskQuery,
 } from '@saas/contracts';
-import { sql } from 'kysely';
+import { sql, type SqlBool } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 
 import type { TenantTx } from '../../../platform/database/core-db.js';
@@ -208,4 +209,34 @@ export async function watch(
     .values([...new Set(userIds)].map((userId) => ({ org_id: orgId, task_id: taskId, user_id: userId })))
     .onConflict((conflict) => conflict.doNothing())
     .execute();
+}
+
+/** Everything that lists and boards can be narrowed down by. */
+export type TaskFilter = Partial<Omit<TaskQuery, 'cursor' | 'limit' | 'q' | 'projectId'>>;
+
+/** For a query over tasks as `t` and their statuses as `s`. */
+export function filterTasks({ userId }: OrgAccess, query: TaskFilter) {
+  const conditions = [sql<SqlBool>`true`];
+  const add = (condition: ReturnType<typeof sql<SqlBool>>) => conditions.push(condition);
+  const { statusId, category, closed, assignee, createdBy, priority } = query;
+  const { labelId, milestoneId, parentId, dueFrom, dueTo, sort } = query;
+  if (statusId) add(sql`t.status_id = ${statusId}`);
+  if (category) add(sql`s.category = ${category}`);
+  if (closed !== undefined) add(closed ? sql`t.completed_at is not null` : sql`t.completed_at is null`);
+  if (assignee === 'none') add(sql`t.assignee_user_id is null`);
+  else if (assignee) add(sql`t.assignee_user_id = ${assignee === 'me' ? userId : assignee}`);
+  if (createdBy) add(sql`t.created_by = ${createdBy === 'me' ? userId : createdBy}`);
+  if (priority) add(sql`t.priority = ${taskPriorities.indexOf(priority)}`);
+  if (labelId) {
+    add(sql`exists (select 1 from core.task_labels l
+      where l.org_id = t.org_id and l.task_id = t.id and l.label_id = ${labelId})`);
+  }
+  if (milestoneId === 'none') add(sql`t.milestone_id is null`);
+  else if (milestoneId) add(sql`t.milestone_id = ${milestoneId}`);
+  if (parentId === 'none') add(sql`t.parent_id is null`);
+  else if (parentId) add(sql`t.parent_id = ${parentId}`);
+  if (dueFrom) add(sql`t.due_date >= ${dueFrom}::date`);
+  if (dueTo) add(sql`t.due_date <= ${dueTo}::date`);
+  if (sort === 'dueDate') add(sql`t.due_date is not null`);
+  return sql<SqlBool>`(${sql.join(conditions, sql` and `)})`;
 }

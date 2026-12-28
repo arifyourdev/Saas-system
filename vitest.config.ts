@@ -11,7 +11,10 @@ const exclusive = ['apps/core/test/integration/events.test.ts', 'apps/core/test/
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'unit', include: ['apps/*/test/unit/**/*.test.ts'] } },
+      {
+        resolve: { alias: [{ find: /^@\//, replacement: `${import.meta.dirname}/apps/web/src/` }] },
+        test: { name: 'unit', include: ['apps/*/test/unit/**/*.test.ts'] },
+      },
       {
         test: {
           ...integration,

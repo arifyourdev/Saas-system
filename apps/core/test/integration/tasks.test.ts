@@ -306,6 +306,25 @@ describe('the board', () => {
     );
     expect((rest.body.data as Task[]).map((task) => task.title)).toEqual(['c', 'd', 'e']);
   });
+
+  test('can be narrowed down, and then counts only what matches', async () => {
+    await create('plain');
+    await create('mine', { assigneeUserId: owner.userId });
+    await create('mine too', { assigneeUserId: owner.userId, priority: 'high' });
+    const shown = async (filter: string) => {
+      const answer = await owner.b.get(`${base}/projects/${project.id}/board?${filter}`);
+      expect(answer.status, filter).toBe(200);
+      const [first] = (answer.body as Board).columns;
+      return [first?.total, ...(first?.tasks.map((task) => task.title) ?? [])];
+    };
+    expect(await shown('')).toEqual([3, 'plain', 'mine', 'mine too']);
+    expect(await shown('assignee=me')).toEqual([2, 'mine', 'mine too']);
+    expect(await shown('assignee=me&limit=1')).toEqual([2, 'mine']);
+    expect(await shown('assignee=none')).toEqual([1, 'plain']);
+    expect(await shown('assignee=me&priority=high&milestoneId=none')).toEqual([1, 'mine too']);
+    expect(await shown(`labelId=${randomUUID()}`)).toEqual([0]);
+    expect((await owner.b.get(`${base}/projects/${project.id}/board?assignee=x`)).status).toBe(400);
+  });
 });
 
 describe('statuses', () => {

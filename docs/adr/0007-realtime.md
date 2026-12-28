@@ -44,7 +44,7 @@ With hints, a lost or reordered message only delays a refresh. Sending full obje
 
 - Extra REST reads after changes, softened by batching
 - Clients must use the Socket.IO protocol
-- In networks that block WebSockets, pages must read again from time to time. The web app does this in Milestone 11
+- In networks that block WebSockets, pages must read again from time to time. The web app does this about once a minute, while someone looks at it
 
 ## 8. Scalability implications
 

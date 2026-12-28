@@ -2,8 +2,8 @@
 
 ## 6.1 Repository layout
 
-One repository, so an API change and its client change land together. `apps/web`,
-`apps/ai`, `infra/terraform`, `infra/observability` and the top-level `tests/` do not exist yet.
+One repository, so an API change and its client change land together. `apps/ai`, `infra/terraform`,
+`infra/observability` and the top-level `tests/` do not exist yet.
 
 ```text
 saas-system/
@@ -13,7 +13,7 @@ saas-system/
 │   │       ├── modules/   identity, organizations, access, projects, tasks, ...
 │   │       │   └── tasks/ domain/ application/ infrastructure/ http/ index.ts
 │   │       └── platform/  database, events, http, errors, logging, telemetry, ...
-│   ├── web/               Next.js
+│   ├── web/               Next.js, with its browser tests in e2e/
 │   └── ai/                FastAPI service and agent worker
 ├── packages/
 │   └── contracts/         Request and response schemas
@@ -27,7 +27,7 @@ saas-system/
 │   ├── compose/           Local environment, Nginx
 │   ├── terraform/
 │   └── observability/     Collector, dashboards, alerts
-├── tests/                 End-to-end, load, AI evaluation
+├── tests/                 Load, AI evaluation
 ├── docs/
 └── .github/workflows/
 ```
@@ -46,7 +46,7 @@ Latest stable releases on 2026-12-27. Exact versions are pinned in the lockfile.
 | BullMQ, Zod, Kysely | 6, 4, 0.29 | |
 | pnpm | 11 | Version 12 is a native program that this Windows machine's Application Control policy blocks. Version 11 runs on Node.js |
 
-The same policy blocks SWC, so TypeScript is compiled by `tsc`. Still to install before Milestone 13: Terraform.
+The same policy blocks the `@swc/core` package, so `tsc` compiles the backend. The compiler inside Next.js is not affected. Still to install before Milestone 13: Terraform.
 
 ## 6.3 Changes to the milestone order
 
@@ -60,8 +60,11 @@ in the original order.
 | The web app, Milestone 11, comes before AI, Milestone 10 (decided 2026-12-28) | The API it needs is ready, and using it shows gaps before the AI builds on it. The AI screens come with Milestone 10 |
 | Tenant transactions and RLS arrive with Milestones 2 and 3; Milestone 5 completes settings, limits and isolation tests | Authentication and RBAC in Milestone 4 already need tenant tables |
 
-A thin web page for sign-in and one board in Milestone 7 was optional and was left out. The web app comes in
+A thin web page for sign-in and one board in Milestone 7 was optional and was left out. The whole web app came in
 Milestone 11.
+
+**Open:** the brief asks for reports and statistics, but none of the 14 milestones includes them. The tables for them exist since
+Milestone 2.
 
 ## 6.4 Branches and releases
 

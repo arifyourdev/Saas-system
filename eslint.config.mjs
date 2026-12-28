@@ -1,10 +1,17 @@
 import js from '@eslint/js';
+import next from '@next/eslint-plugin-next';
+import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      'apps/web/.next/**',
+      'apps/web/next-env.d.ts',
+      'apps/web/src/api/schema.d.ts',
+      'apps/web/test-results/**',
+      'apps/web/playwright-report/**',
       'docs/**',
       'apps/core/src/platform/database/schema.ts',
       '.dependency-cruiser.cjs',
@@ -13,7 +20,7 @@ export default tseslint.config(
   js.configs.recommended,
   { files: ['**/*.mjs'], languageOptions: { globals: { console: 'readonly', process: 'readonly' } } },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {
@@ -36,12 +43,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    extends: [reactHooks.configs.flat.recommended, next.configs['core-web-vitals']],
+    settings: { next: { rootDir: 'apps/web' } },
+    // Taking a field out of an object names it without using it.
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
+  },
+  {
+    // Started by hand, and talks to whoever started it.
+    files: ['apps/web/e2e/stack.ts'],
+    rules: { 'no-console': 'off' },
+  },
+  {
+    // What every feature uses knows no feature, so it can be read, tested and changed alone.
+    files: ['apps/web/src/{api,lib,live,session,ui}/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { patterns: ['@/features/*', '**/features/**'] }] },
+  },
+  {
     // Response bodies in tests are untyped on purpose: a wrong guess fails the assertion that follows.
-    files: ['**/test/**/*.ts'],
+    files: ['**/test/**/*.ts', 'apps/web/e2e/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
     },
   },
 );

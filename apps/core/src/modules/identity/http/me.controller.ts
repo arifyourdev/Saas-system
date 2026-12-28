@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import {
   acceptedSchema,
   authorizationUrlSchema,
+  changeNameSchema,
   changePasswordSchema,
   confirmTotpSchema,
   loginHistorySchema,
@@ -63,6 +64,16 @@ export class MeController {
       recoveryCodesLeft: Number(row.codes_left),
       identities: row.identities,
     };
+  }
+
+  @Put('name')
+  @Endpoint({ summary: 'Change your name', response: profileSchema })
+  async changeName(
+    @CurrentUser() user: Principal,
+    @Body({ schema: changeNameSchema }) body: z.infer<typeof changeNameSchema>,
+  ) {
+    await this.accounts.rename(user.userId, body.displayName);
+    return await this.profile(user);
   }
 
   @Post('reauthenticate')

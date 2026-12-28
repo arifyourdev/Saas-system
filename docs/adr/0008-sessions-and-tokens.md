@@ -36,7 +36,7 @@ Roles are not in the token because they differ by organization and must change i
 ## 7. Disadvantages
 
 - We own security-critical code
-- Several tabs refreshing together look like theft, so a short grace period and a browser lock are needed
+- Several tabs refreshing together look like theft. So for ten seconds a repeated token gets the same answer, and the tabs need no lock between them
 
 ## 8. Scalability implications
 

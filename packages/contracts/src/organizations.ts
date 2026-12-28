@@ -39,6 +39,7 @@ export const createOrganizationSchema = z.strictObject({ name, slug: slugSchema.
 export const organizationSummarySchema = z
   .object({ id: z.uuid(), slug: z.string(), name: z.string() })
   .meta({ id: 'OrganizationSummary' });
+export type OrganizationSummary = z.infer<typeof organizationSummarySchema>;
 export const organizationListSchema = z
   .object({ data: z.array(organizationSummarySchema), nextCursor: z.string().nullable() })
   .meta({ id: 'OrganizationList' });

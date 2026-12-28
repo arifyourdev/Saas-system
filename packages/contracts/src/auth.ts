@@ -46,6 +46,12 @@ export const oauthProviderSchema = z.enum(oauthProviders);
 export type OAuthProviderName = z.infer<typeof oauthProviderSchema>;
 export const authorizationUrlSchema = z.object({ url: z.url() }).meta({ id: 'AuthorizationUrl' });
 
+/** Which other ways to sign in this installation offers. */
+export const signInOptionsSchema = z
+  .object({ oauth: z.array(oauthProviderSchema) })
+  .meta({ id: 'SignInOptions' });
+
+export const changeNameSchema = z.strictObject({ displayName });
 export const profileSchema = z
   .object({
     id: z.uuid(),

@@ -26,7 +26,7 @@ curl $api/orgs/ORG_ID/invitations -H "$auth" -H "$json" \
   -d '{"email":"colleague@example.com","roleId":"ROLE_ID"}'
 ```
 
-The invitation is in Mailpit, at <http://localhost:8025>. Its page arrives with the web app in Milestone 11. Until then,
+The invitation is in Mailpit, at <http://localhost:8025>. Its link opens the [web app](../web/README.md). With `curl`,
 register the colleague and send the part after `#token=` with their access token:
 
 ```bash
@@ -178,8 +178,8 @@ protection of owners, fresh proof, taking turns, and clearing cached permissions
 
 ## Known limits
 
-- Someone without an account confirms their address twice: once to register, once by accepting. One link could do both,
-  since the invitation already proves the address. That is best decided with the web pages in Milestone 11.
+- Someone without an account confirms their address when registering, although the invitation proved it already. Since
+  [Milestone 11](../web/README.md) they need no link a second time: the invitation waits for them after signing in.
 - Members see each other's email addresses. Hiding them from some roles would need a new permission.
 - One person can own 10 open organizations. The number is a starting value in the code.
 - Closing cancels the subscription at once and without a refund, since [Milestone 9](../billing/README.md).

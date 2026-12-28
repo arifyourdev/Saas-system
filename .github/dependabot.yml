@@ -9,7 +9,7 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directory: /apps/core
+    directories: [/apps/core, /apps/web]
     schedule: { interval: weekly }
   - package-ecosystem: docker-compose
     directory: /infra/compose

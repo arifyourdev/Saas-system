@@ -43,3 +43,8 @@ export const invitationPreviewSchema = z
   })
   .meta({ id: 'InvitationPreview' });
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
+
+/** Open invitations to an address that you proved to be yours. */
+export const receivedInvitationListSchema = z
+  .object({ data: z.array(invitationPreviewSchema.omit({ email: true }).extend({ id: z.uuid() })) })
+  .meta({ id: 'ReceivedInvitationList' });

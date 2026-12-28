@@ -157,6 +157,12 @@ export class Accounts {
     });
   }
 
+  async rename(userId: string, displayName: string): Promise<void> {
+    await this.db.transaction((tx) =>
+      tx.updateTable('identity.users').set({ display_name: displayName }).where('id', '=', userId).execute(),
+    );
+  }
+
   private async savePassword(tx: IdentityTx, userId: string, password_hash: string): Promise<void> {
     await tx
       .insertInto('identity.password_credentials')
