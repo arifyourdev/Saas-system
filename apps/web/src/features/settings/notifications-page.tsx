@@ -24,6 +24,7 @@ const explained: Partial<Record<NotificationType, string>> = {
   'billing.trial_ending': 'The free trial ends soon',
   'billing.plan_ended': 'The paid plan ends',
   'usage.warned': 'Storage or AI credits are nearly used up',
+  'ai.proposal_waiting': 'Suggestions of the assistant wait for your decision',
 };
 
 export function NotificationSettingsPage() {

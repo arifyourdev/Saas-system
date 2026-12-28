@@ -54,6 +54,13 @@ export const keys = {
       usage: org('usage'),
       billing: org('billing'),
       auditLog: org('audit-log'),
+      assistant: org('assistant'),
+      /** The list of them, and each that is open. */
+      conversations: org('conversations'),
+      conversation: (conversationId: string) => org('conversations', conversationId),
+      proposal: (proposalId: string) => org('proposal', proposalId),
+      aiNotes: org('ai-notes'),
+      aiUsage: org('ai-usage'),
     };
   },
 } satisfies Record<string, QueryKey | ((...ids: string[]) => unknown)>;

@@ -1,11 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { Bot } from 'lucide-react';
 
 import { ok } from '@/api/client';
 import { useApi } from '@/services';
+import { Button } from '@/ui/button';
 import { Page } from '@/ui/page';
 import { Picker } from '@/ui/picker';
+import { useCanAsk, useStart } from '../assistant/queries';
 import { useOrg } from '../org/org-context';
 import { FilterBar } from './filter-bar';
 import { ListControls } from './list-controls';
@@ -29,6 +32,7 @@ export function TasksPage() {
           'From every project that you can see.'
         )
       }
+      actions={filters.q ? <AskInstead question={filters.q} projectId={filters.projectId} /> : null}
     >
       <div className="grid gap-4">
         <FilterBar>
@@ -49,6 +53,24 @@ export function TasksPage() {
       </div>
       <TaskPanel />
     </Page>
+  );
+}
+
+/** For a question in words, where matching letters is not enough. */
+function AskInstead({ question, projectId }: { question: string; projectId: string | undefined }) {
+  const canAsk = useCanAsk();
+  const ask = useStart();
+  if (!canAsk) return null;
+  return (
+    <Button
+      pending={ask.isPending}
+      onClick={() => {
+        ask.mutate({ feature: 'search', text: question, ...(projectId && { projectId }) });
+      }}
+    >
+      <Bot aria-hidden />
+      Ask the assistant
+    </Button>
   );
 }
 

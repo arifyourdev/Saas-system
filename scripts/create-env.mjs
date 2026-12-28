@@ -7,6 +7,7 @@ const generators = {
   APP_SECRET_KEYS: () => `local1:${randomBytes(32).toString('base64')}`,
   AUTH_SIGNING_KEYS: () =>
     `local1:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`,
+  AI_SERVICE_SECRETS: () => randomBytes(32).toString('base64'),
 };
 const nameOf = (line) => /^([A-Z_]+)=/.exec(line)?.[1];
 

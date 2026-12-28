@@ -88,11 +88,44 @@ for (const [name, options] of Object.entries(looks)) {
         `${path}/settings/security`,
         `${path}/settings/roles`,
         `${path}/settings/labels`,
+        `${path}/settings/assistant`,
         `${path}/settings/billing`,
         `${path}/settings/audit`,
       ]) {
         await check(page, at);
       }
+    });
+
+    test('pages of the assistant can be used by everyone', async ({ open }) => {
+      test.slow();
+      const { olivia, path, projectId, call } = await prepare();
+      await call('POST', '/ai/preferences', { content: 'We release on Tuesdays' });
+      const run = { feature: 'chat', projectId, text: 'What is overdue, and why do pictures load twice?' };
+      const answered = await call('POST', '/ai/runs', run);
+      const conversation = async (id: string, status: string) => {
+        const runs = async () => (await call('GET', `/ai/conversations/${id}`))['runs'] as unknown;
+        await expect.poll(runs, { timeout: 20_000 }).toMatchObject([{ status }]);
+        return `${path}/assistant/${id}`;
+      };
+      const answer = await conversation(answered['conversationId'], 'succeeded');
+      const reported = await call('POST', '/ai/runs', { feature: 'progress_report', projectId });
+      const report = await conversation(reported['conversationId'], 'succeeded');
+      const text = 'Compress the pictures. Load them later.';
+      const planned = await call('POST', '/ai/runs', { feature: 'planning', projectId, text });
+      const plan = await conversation(planned['conversationId'], 'awaiting_approval');
+
+      const page = await open(olivia, options);
+      for (const at of [`${path}/assistant`, answer, report, plan]) await check(page, at);
+      await page.getByRole('button', { name: 'Edit Load them later' }).click();
+      await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+      await expectAccessible(page);
+      await page.getByRole('button', { name: /^Add 2 milestones/ }).click();
+      await expect(page.getByText('Accepted')).toBeVisible();
+      await expectAccessible(page);
+      await page.goto(`${path}/assistant`);
+      await page.getByRole('button', { name: /^Summarize a meeting/ }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expectAccessible(page);
     });
 
     test('pages around it, and dialogs, can be used by everyone', async ({ open }) => {

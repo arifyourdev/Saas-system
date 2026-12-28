@@ -14,6 +14,7 @@ import { Loaded, Skeleton } from '@/ui/loaded';
 import { Notice } from '@/ui/notice';
 import { LinkTabs } from '@/ui/tabs';
 import { Title } from '@/ui/title';
+import { ProjectAssistant } from '../assistant/project-assistant';
 import { NewTaskDialog } from '../tasks/new-task-dialog';
 import { TaskPanel } from '../tasks/task-panel';
 import { useOpenTask } from '../tasks/use-filters';
@@ -83,6 +84,7 @@ function Shell({ project, children }: { project: ProjectDetail; children: ReactN
           ) : null}
           <div className="ml-auto flex items-center gap-3">
             <PresenceList projectId={project.id} />
+            <ProjectAssistant projectId={project.id} may={may} />
             {may('task.create') ? (
               <Button size="sm" look="primary" onClick={creating.show}>
                 <Plus aria-hidden />

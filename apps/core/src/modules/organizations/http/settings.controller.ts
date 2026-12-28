@@ -65,7 +65,7 @@ export class SettingsController {
   @Patch('ai')
   @Requires('ai.manage')
   @Endpoint({
-    summary: 'Turn AI features on or off. Send the version in If-Match',
+    summary: 'Turn the assistant on or off, or limit what one person may use. Send the version in If-Match',
     response: organizationSchema,
   })
   updateAi(
@@ -74,6 +74,9 @@ export class SettingsController {
     @IfMatch() version: number,
     @Body({ schema: updateAiSettingsSchema }) body: z.infer<typeof updateAiSettingsSchema>,
   ) {
-    return this.settings.update(access, principal, version, { aiEnabled: body.enabled });
+    return this.settings.update(access, principal, version, {
+      aiEnabled: body.enabled,
+      aiMemberCreditsPerMonth: body.memberCreditsPerMonth,
+    });
   }
 }

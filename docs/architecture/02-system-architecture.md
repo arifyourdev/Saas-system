@@ -9,8 +9,7 @@ flowchart LR
   operator([Platform operator]) --> app
   app[SaaS platform]
   app --> stripe[Payment provider]
-  app --> llm[Claude models]
-  app --> embed[Embedding provider]
+  app --> llm[OpenAI: model and vectors]
   app --> mail[Email provider]
   app --> oauth[Google and GitHub sign-in]
   stripe -- webhooks --> app
@@ -53,9 +52,10 @@ flowchart TB
   rt --> rc
   wk --> rq
   wk --> rc
-  wk -- start run --> ai
+  api -- start run --> ai
+  wk -- decisions, texts to index --> ai
   ai -- tool calls with delegated token --> api
-  ai --> ext[Claude and embeddings]
+  ai --> ext[OpenAI]
 ```
 
 `api`, `realtime` and `worker` are the same codebase and image, started with different entry points.

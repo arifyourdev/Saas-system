@@ -1,5 +1,11 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
+import {
+  AiGatewayWorkerModule,
+  FollowRuns,
+  IndexContent,
+  RemindOfProposal,
+} from './modules/ai-gateway/index.js';
 import { BillingWorkerModule, KeepBillingInStep } from './modules/billing/index.js';
 import { CollaborationWorkerModule, FileDeletion, FileScan } from './modules/collaboration/index.js';
 import { EntitlementsWorkerModule, WarnAboutUsage } from './modules/entitlements/index.js';
@@ -35,11 +41,13 @@ export class WorkerModule {
             NotificationsWorkerModule.register(config),
             BillingWorkerModule.register(config),
             EntitlementsWorkerModule,
+            AiGatewayWorkerModule.register(config),
           ],
           consumers: [
             ...[EmailConsumer, InvitationEmail, NotificationEmail],
             ...[Notify, ReleaseLead, ReleaseWork, FileScan, FileDeletion],
             ...[KeepBillingInStep, WarnAboutUsage],
+            ...[IndexContent, FollowRuns, RemindOfProposal],
           ],
           tasks: [CleanUpIdentity],
           live: liveEventTypes,

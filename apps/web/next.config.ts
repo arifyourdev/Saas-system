@@ -12,7 +12,7 @@ const config: NextConfig = {
   devIndicators: false,
   reactStrictMode: true,
   // The few pages that are kept, such as the prices, stay in memory. The disk of the container cannot be written to.
-  experimental: { isrFlushToDisk: false },
+  experimental: { isrFlushToDisk: false, agentUpgrade: false },
   // The content security policy is different for every request, so it is set in src/proxy.ts.
   headers: () =>
     Promise.resolve([

@@ -1,5 +1,5 @@
 # Throwaway database for tests. Data lives in memory and nothing is published to the host.
-# Run: docker compose -p saas-test -f infra/compose/compose.yaml -f infra/compose/compose.test.yaml up --exit-code-from db-test db-test
+# Run: sh db/test.sh for the database, sh apps/ai/test.sh for the AI service.
 services:
   postgres:
     command:
@@ -32,6 +32,20 @@ services:
 
   pgbouncer:
     ports: !reset []
+
+  ai-test:
+    build: { context: ../../apps/ai, target: test }
+    image: saas-ai-test:local
+    environment:
+      DATABASE_URL_AI: postgres://app_ai:${APP_AI_PASSWORD:-local-ai}@pgbouncer:6432/saas
+      # Only used by apps/ai/evaluate.sh. The tests ask an imitation.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PYTHONDONTWRITEBYTECODE: '1'
+    # So that good results can be kept.
+    volumes: ['../../apps/ai/tests/evaluation:/build/tests/evaluation']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }
 
   db-test:
     image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d

@@ -125,14 +125,17 @@ function sentence(item: Notification): string {
       return `The ${plan} plan has ended. The limits of the Free plan apply now, and nothing was deleted`;
     case 'usage.warned':
       return `More than 80% of the ${metric === 'storage_bytes' ? 'storage' : 'AI credits of this month'} is used`;
+    case 'ai.proposal_waiting':
+      return `The assistant suggested changes in ${what}, which wait for your decision`;
   }
 }
 
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 
-function link({ type, task, project }: Notification, orgId: string, webUrl: string): string {
+function link({ type, task, project, conversationId }: Notification, orgId: string, webUrl: string): string {
   const base = `${webUrl}/orgs/${orgId}`;
   if (type.startsWith('billing.') || type === 'usage.warned') return `${base}/settings/billing`;
+  if (conversationId) return `${base}/assistant/${conversationId}`;
   if (task) return `${base}/tasks/${task.id}`;
   return project ? `${base}/projects/${project.id}` : base;
 }

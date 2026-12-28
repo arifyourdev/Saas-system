@@ -27,6 +27,12 @@ services:
     environment: { CLAMAV_NO_FRESHCLAMD: 'true' }
     volumes: !reset []
     ports: !override ['127.0.0.1:3311:3310']
+  # For the browser tests, together with compose.demo.yaml. There the core runs on the computer itself.
+  ai:
+    environment: &ai-core { CORE_URL: 'http://host.docker.internal:3010' }
+    ports: !override ['127.0.0.1:8001:8000']
+  ai-worker:
+    environment: *ai-core
   # Made by Stripe from its own API description. It keeps nothing, but refuses requests that Stripe would not accept.
   stripe-mock:
     image: stripe/stripe-mock:latest@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf

@@ -25,6 +25,7 @@ const payloads = {
   'comment.created': z.object({ projectId: id, taskId: id, mentionedUserIds: z.array(id), actorUserId }),
   'project.member_set': z.object({ userId: id, role: z.tuple([id.nullable(), id]), actorUserId }),
   'file.rejected': z.object({ projectId: id, taskId: id, actorUserId: id }),
+  'ai.proposal_waiting': z.object({ projectId: id, conversationId: id, recipientUserId: id }),
 };
 
 /** About the organization, for those who hold a permission. The notification has the name of the event. */
@@ -158,6 +159,11 @@ async function read(tx: TenantTx, orgId: string, event: DomainEvent): Promise<Oc
       const { actorUserId: uploadedBy, ...rest } = payloads[type].parse(payload);
       const news: News[] = [{ type, userIds: [uploadedBy], details: { fileId: aggregateId } }];
       return { ...rest, actorUserId: null, news };
+    }
+    case 'ai.proposal_waiting': {
+      const { projectId, conversationId, recipientUserId } = payloads[type].parse(payload);
+      const news: News[] = [{ type, userIds: [recipientUserId], details: { conversationId } }];
+      return { projectId, taskId: null, actorUserId: null, news };
     }
     case 'billing.payment_failed':
     case 'billing.trial_ending':

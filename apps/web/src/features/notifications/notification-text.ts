@@ -30,14 +30,20 @@ export function describeNotification(item: Notification): string {
       return `The ${plan ?? 'paid'} plan has ended. The limits of the Free plan apply now, and nothing was deleted`;
     case 'usage.warned':
       return `More than 80% of the ${metric === 'storage_bytes' ? 'storage' : 'AI credits of this month'} is used`;
+    case 'ai.proposal_waiting':
+      return `The assistant suggested changes${what ? ` in ${what}` : ''}, and they wait for your decision`;
     default:
       // From a newer server.
       return 'Something happened that this page does not know yet. Reload it to see more.';
   }
 }
 
-export function notificationPath({ type, task, project }: Notification, orgId: string): string {
+export function notificationPath(item: Notification, orgId: string): string {
+  const { type, task, project, conversationId } = item;
   const base = `/orgs/${orgId}`;
+  if (type === 'ai.proposal_waiting') {
+    return conversationId ? `${base}/assistant/${conversationId}` : `${base}/assistant`;
+  }
   if (type.startsWith('billing.') || type === 'usage.warned') return `${base}/settings/billing`;
   if (task) return `${base}/tasks/${task.id}`;
   return project ? `${base}/projects/${project.id}` : base;

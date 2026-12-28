@@ -32,16 +32,17 @@ const stale: Record<HintType, (org: Org, hint: Hint) => QueryKey[]> = {
   ],
   'project.updated': (org, hint) => [...detail(org, hint), org.projects],
   'project.deleted': (org, hint) => [...detail(org, hint), org.projects, org.tasks],
-  'organization.updated': (org) => [org.organization, keys.organizations],
+  'organization.updated': (org) => [org.organization, org.assistant, keys.organizations],
   'access.changed': (org) => [
     ...[org.access, org.members, org.invitations, org.roles, org.teams, org.projects, org.anyProject],
     keys.organizations,
   ],
   'labels.changed': (org) => [org.labels],
   'projects.changed': (org) => [org.projects],
-  'billing.changed': (org) => [org.billing, org.usage],
+  'billing.changed': (org) => [org.billing, org.usage, org.assistant],
   'notification.created': (org) => [org.notifications],
   'notification.read': (org) => [org.notifications],
+  'ai.run_changed': (org) => [org.conversations, org.assistant, org.usage],
 };
 
 export function staleAfter(hint: Hint): QueryKey[] {

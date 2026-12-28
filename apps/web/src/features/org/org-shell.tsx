@@ -4,6 +4,7 @@ import { Dialog as Drawer } from '@base-ui/react/dialog';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
+  Bot,
   Check,
   ChevronsUpDown,
   CreditCard,
@@ -26,6 +27,7 @@ import { useStore } from 'zustand';
 import { ok } from '@/api/client';
 import { ApiError, describeError, isProblem, NoAnswer } from '@/api/problem';
 import { UserMenu } from '@/features/account/user-menu';
+import { useCanAsk } from '@/features/assistant/queries';
 import { rememberOrganization } from '@/lib/last-organization';
 import { useApi, useServices } from '@/services';
 import { Button, ButtonLink, buttonClass, IconButton } from '@/ui/button';
@@ -160,6 +162,7 @@ function Shell({ children }: { children: ReactNode }) {
 function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
   const { orgId, can, keys } = useOrg();
   const api = useApi();
+  const canAsk = useCanAsk();
   const base = `/orgs/${orgId}`;
   const projects = useQuery({
     queryKey: [...keys.projects, { mine: true, for: 'sidebar' }],
@@ -192,6 +195,11 @@ function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
           <NavItem href={`${base}/teams`} icon={<UsersRound />}>
             Teams
           </NavItem>
+          {canAsk ? (
+            <NavItem href={`${base}/assistant`} icon={<Bot />}>
+              Assistant
+            </NavItem>
+          ) : null}
           {can('billing.read') ? (
             <NavItem href={`${base}/settings/billing`} icon={<CreditCard />}>
               Plan and billing

@@ -53,7 +53,7 @@ Saved answers come after it too, so someone who has lost access cannot fetch an 
 | `GET /v1/orgs/{orgId}` | `org.read` | Name, preferences, security and AI settings |
 | `PATCH /v1/orgs/{orgId}` | `org.update` | Name, time zone, first day of the week |
 | `PATCH /v1/orgs/{orgId}/security` | `security.manage` | Require two-step sign-in, individual analytics |
-| `PATCH /v1/orgs/{orgId}/ai` | `ai.manage` | Turn AI features on or off |
+| `PATCH /v1/orgs/{orgId}/ai` | `ai.manage` | Turn the assistant on or off, and limit the credits of each person |
 | `GET /v1/orgs/{orgId}/usage` | `billing.read` | Limits, and how much is used |
 
 Changes need the version in `If-Match`, and each one is in the audit log with its old and new value.
@@ -68,15 +68,15 @@ An organization's limits are those of its plan, with negotiated overrides on top
 | Trial, active, or payment late | Those of the plan |
 | None, unpaid or cancelled | Free |
 
-Where subscriptions come from is in the [billing guide](../billing/README.md). At 80% of the storage, those who can see billing
-get a warning, at most once a month.
+Where subscriptions come from is in the [billing guide](../billing/README.md). At 80% of the storage or the AI credits, those who can see
+billing get a warning, at most once a month for each.
 
 | Limit | At the maximum |
 |---|---|
 | Seats, projects, storage | Adding is refused with `limit_reached`. Open invitations count as seats, announced uploads as storage |
 | Requests per minute | `429` with `Retry-After` |
 | Audit history | Older entries are deleted at night |
-| AI credits | Shown now, enforced in Milestone 10 |
+| AI credits | Set aside before a request, settled after it. See the [assistant](../ai/README.md) |
 
 After a downgrade nothing is deleted or hidden. The organization keeps what it has and cannot add more.
 

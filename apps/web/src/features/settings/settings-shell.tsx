@@ -14,6 +14,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
     { path: 'security', label: 'Security', shown: can('security.manage') },
     { path: 'roles', label: 'Roles', shown: can('role.manage') || can('member.update') },
     { path: 'labels', label: 'Labels', shown: true },
+    { path: 'assistant', label: 'Assistant', shown: can('ai.manage') },
     { path: 'billing', label: 'Plan and billing', shown: can('billing.read') },
     { path: 'audit', label: 'Audit log', shown: can('audit.read') },
   ];

@@ -11,11 +11,10 @@ test('a lost connection is said, keeps what was written, and catches up afterwar
   let down = false;
   const sockets: WebSocketRoute[] = [];
   await page.routeWebSocket(/\/realtime/, (socket) => {
-    if (down) void socket.close();
-    else {
-      socket.connectToServer();
-      sockets.push(socket);
-    }
+    // Without a network, an attempt gets no answer at all.
+    if (down) return;
+    socket.connectToServer();
+    sockets.push(socket);
   });
   await page.goto(`${board}?task=${task['id']}`);
   await expect(page.getByLabel('New comment')).toBeVisible();
@@ -33,7 +32,7 @@ test('a lost connection is said, keeps what was written, and catches up afterwar
 
   down = false;
   await page.context().setOffline(false);
-  await expect(page.getByRole('link', { name: 'Second' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Second' })).toBeVisible({ timeout: 5_000 });
   await expect(page.getByText('Live updates are paused')).toBeHidden();
   // Also survives closing the tab by mistake.
   await page.reload();

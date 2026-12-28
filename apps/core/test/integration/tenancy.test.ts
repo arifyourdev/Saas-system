@@ -60,6 +60,7 @@ describe('settings', () => {
     expect((await patch('', { name: 'Other' }, before.version)).status).toBe(412);
     expect((await patch('/ai', { enabled: false }, (saved.body as Organization).version)).body.ai).toEqual({
       enabled: false,
+      memberCreditsPerMonth: null,
     });
     expect(await read()).toMatchObject({ name: 'Acme', ai: { enabled: false } });
 

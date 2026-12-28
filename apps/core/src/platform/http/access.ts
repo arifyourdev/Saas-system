@@ -46,14 +46,37 @@ export abstract class OrgAccessReader {
   abstract find(orgId: string, userId: string): Promise<OrgAccess | null>;
 }
 
+/** A run of the assistant. It acts for the person who started it, with what that person may do right now. */
+export interface RunAccess {
+  runId: string;
+  /** The one project it is about. null if it may look around. */
+  projectId: string | null;
+  tools: ReadonlySet<string>;
+  access: OrgAccess;
+}
+
+/** Implemented by the AI gateway. */
+export abstract class RunAuthenticator {
+  /** Whether this is the secret that only the AI service and this API share. */
+  abstract isAiService(secret: string): boolean;
+  /** Returns null for anything that is not a valid token of a run whose person may still use the assistant. */
+  abstract authenticateRun(token: string): Promise<RunAccess | null>;
+}
+
 declare module 'fastify' {
   interface FastifyRequest {
     principal?: Principal;
     access?: OrgAccess;
+    run?: RunAccess;
   }
 }
 
-type Rule = { kind: 'public' } | { kind: 'signed-in' } | { kind: 'org'; permission: OrgPermission };
+type Rule =
+  | { kind: 'public' }
+  | { kind: 'signed-in' }
+  | { kind: 'org'; permission: OrgPermission }
+  | { kind: 'ai-service' }
+  | { kind: 'run'; tool: string };
 const ruleKey = 'access-rule';
 
 /** Opens a route to callers who are not signed in. Every use deserves a second look in review. */
@@ -66,6 +89,12 @@ export const SignedIn = () =>
 /** For a route under /orgs/:orgId. The caller must be a member whose role holds the permission. */
 export const Requires = (permission: OrgPermission) =>
   applyDecorators(SetMetadata(ruleKey, { kind: 'org', permission } satisfies Rule), ApiBearerAuth());
+
+/** For the AI service itself, such as reporting that a run has ended. People cannot call these. */
+export const ForAiService = () => SetMetadata(ruleKey, { kind: 'ai-service' } satisfies Rule);
+
+/** For a tool of the assistant. The run must have been given this tool, and the use case checks the person. */
+export const ForRun = (tool: string) => SetMetadata(ruleKey, { kind: 'run', tool } satisfies Rule);
 
 const freshProofKey = 'access-fresh-proof';
 /** For what cannot be undone. Add it to @Requires(), so that an unattended or stolen session is not enough. */
@@ -83,6 +112,12 @@ export const CurrentAccess = createParamDecorator((_: unknown, context: Executio
   return access;
 });
 
+export const CurrentRun = createParamDecorator((_: unknown, context: ExecutionContext): RunAccess => {
+  const { run } = context.switchToHttp().getRequest<FastifyRequest>();
+  if (!run) throw new Error('@CurrentRun() needs @ForRun()');
+  return run;
+});
+
 const orgParams = z.object({ orgId: z.uuid() });
 
 /**
@@ -95,6 +130,7 @@ export class AccessGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly authenticator: Authenticator,
     private readonly orgAccess: OrgAccessReader,
+    private readonly runs: RunAuthenticator,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -106,6 +142,7 @@ export class AccessGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
+    if (rule?.kind === 'ai-service' || rule?.kind === 'run') return await this.admit(rule, request, token);
     const principal = token ? await this.authenticator.authenticate(token) : null;
     if (!principal) throw new AppError('unauthenticated');
     if (!rule)
@@ -128,6 +165,28 @@ export class AccessGuard implements CanActivate {
       await this.authenticator.requireFreshProof(principal);
     }
     request.access = access;
+    return true;
+  }
+
+  /** Calls between our own services. */
+  private async admit(
+    rule: { kind: 'ai-service' } | { kind: 'run'; tool: string },
+    request: FastifyRequest,
+    token = '',
+  ): Promise<boolean> {
+    // They do not come through the load balancer, so whoever does looks for something that is not there.
+    if (request.headers['x-forwarded-for'] !== undefined) throw new AppError('not_found');
+    if (rule.kind === 'ai-service') {
+      if (!this.runs.isAiService(token)) throw new AppError('unauthenticated');
+      return true;
+    }
+    const run = await this.runs.authenticateRun(token);
+    if (!run) throw new AppError('unauthenticated');
+    const log = workContext.getStore();
+    if (log) Object.assign(log, { userId: run.access.userId, orgId: run.access.orgId });
+    trace.getActiveSpan()?.setAttribute('app.org_id', run.access.orgId);
+    if (!run.tools.has(rule.tool)) throw new AppError('forbidden', 'This run was not given that tool');
+    request.run = run;
     return true;
   }
 }

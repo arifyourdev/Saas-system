@@ -15,6 +15,7 @@ export const detailsSchema = z.object({
   plan: z.string().optional(),
   endsAt: z.iso.datetime().optional(),
   metric: z.enum(['storage_bytes', 'ai_credits_per_month']).optional(),
+  conversationId: z.uuid().optional(),
 });
 export type Details = z.infer<typeof detailsSchema>;
 
@@ -66,5 +67,6 @@ export function toNotification(row: NotificationRow): Notification {
     plan: details.plan ?? null,
     endsAt: details.endsAt ?? null,
     metric: details.metric ?? null,
+    conversationId: details.conversationId ?? null,
   };
 }

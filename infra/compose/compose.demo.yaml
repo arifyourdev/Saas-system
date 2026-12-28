@@ -1,0 +1,19 @@
+# The assistant without a real model: fixed rules answer in its place, and every answer says so. It needs no keys and
+# costs nothing. The browser tests use it too.
+services:
+  ai:
+    environment: &demo-env
+      OPENAI_API_KEY: demo
+      OPENAI_BASE_URL: http://ai-demo:9000/v1
+      # Its vectors mean nothing to a real model, so they must not carry the name of one.
+      EMBEDDING_MODEL: demo
+  ai-worker:
+    environment: *demo-env
+
+  ai-demo:
+    profiles: [ai]
+    build: { context: ../../apps/ai, target: demo }
+    image: saas-ai-demo:local
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']

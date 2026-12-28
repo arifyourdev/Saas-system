@@ -34,6 +34,7 @@ const actions: Record<string, string> = {
   'project.team_set': 'gave a team a role in a project',
   'project.team_removed': 'removed a team from a project',
   'attachment.infected': 'refused a file, because it may contain a virus',
+  'ai_proposal.accepted': 'accepted suggestions of the assistant',
   'subscription.checkout_started': 'opened the page to buy a plan',
   'subscription.plan_chosen': 'chose another plan',
   'subscription.changed': 'updated the plan',
@@ -59,6 +60,7 @@ const kinds: Record<string, Detail['kind']> = {
   userId: 'person',
   invitedBy: 'person',
   teamId: 'team',
+  projectId: 'project',
 };
 const words: Record<string, string> = { org: 'open to the organization', private: 'members only' };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -103,7 +105,8 @@ const fieldNames: Record<string, string> = {
   isLead: 'Lead',
   requireMfa: 'Two-step sign-in required',
   individualAnalyticsEnabled: 'Figures about single people',
-  enabled: 'AI features',
+  enabled: 'Assistant',
+  memberCreditsPerMonth: 'AI credits for each person',
 };
 
 type Value = AuditEntry['metadata'][string];

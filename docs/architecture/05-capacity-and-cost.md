@@ -79,7 +79,7 @@ way.** Terraform in Milestone 13 allows a proper estimate before anything is cre
 | NAT, load balancer, CDN, WAF | $150 | $45 |
 | Logs, metrics, backups, storage | $80 | $15 |
 | **Infrastructure** | **about $1,015** | **about $195** |
-| AI at full target usage | about $12,800 | Usage only |
+| AI at full target usage | about $6,400 | Usage only |
 
 - The demo runs single copies of everything in one zone and has no failover.
 - Destroying the demo when idle brings it near zero. Local Docker Compose costs nothing and covers

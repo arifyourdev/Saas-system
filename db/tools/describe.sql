@@ -14,7 +14,7 @@ INSERT INTO area VALUES
   (5, 'Events, audit and security', ARRAY['core.outbox_events','core.processed_events','core.idempotency_keys','core.audit_logs','core.security_alerts']),
   (6, 'Billing', ARRAY['core.plans','core.plan_limits','core.limit_overrides','core.billing_customers','core.subscriptions','core.invoices','core.payments','core.usage_counters','core.usage_warnings','core.webhook_events']),
   (7, 'Analytics', ARRAY['core.daily_project_stats','core.daily_member_stats','core.saved_reports']),
-  (8, 'AI', ARRAY['ai.conversations','ai.runs','ai.messages','ai.run_steps','ai.preferences','ai.chunks','ai.model_prices','core.ai_proposals']);
+  (8, 'AI', ARRAY['ai.conversations','ai.runs','ai.messages','ai.run_steps','ai.preferences','ai.chunks','ai.model_prices','core.ai_requests','core.ai_proposals','core.ai_indexing']);
 
 -- Stops here if a table is missing from the list above.
 DO $$ DECLARE missing text; BEGIN

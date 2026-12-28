@@ -8,3 +8,5 @@ apps/web/next-env.d.ts
 apps/web/src/api/schema.d.ts
 apps/web/test-results
 apps/web/playwright-report
+# Python has its own formatter
+apps/ai

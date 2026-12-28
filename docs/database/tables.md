@@ -494,6 +494,9 @@ A tenant. Settings that change behaviour are columns; preferences are in the set
 | updated_at | timestamptz |  | yes | `now()` |
 | deleted_at | timestamptz |  |  |  |
 | version | integer |  | yes | `1` |
+| ai_member_credits_per_month | integer |  |  |  |
+
+Notes: `ai_member_credits_per_month`: The most one person may use of the credits of all. No limit when empty.
 
 Foreign keys:
 
@@ -508,6 +511,7 @@ Unique constraints and indexes:
 
 Checks:
 
+- `CHECK ((ai_member_credits_per_month > 0))`
 - `CHECK (((length(name) >= 1) AND (length(name) <= 100)))`
 - `CHECK ((jsonb_typeof(settings) = 'object'::text))`
 - `CHECK ((slug ~ '^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$'::text))`
@@ -2182,7 +2186,9 @@ Removal: hard delete.
 
 ```mermaid
 erDiagram
+  ai_requests ||--o{ ai_proposals : run_id
   conversations ||--o{ runs : conversation_id
+  projects |o--o{ ai_requests : project_id
   projects ||--o{ ai_proposals : project_id
   runs ||--o{ messages : conversation_id_run_id
   runs ||--o{ run_steps : run_id
@@ -2220,13 +2226,24 @@ erDiagram
     text model PK
     date effective_from PK
   }
+  ai_requests {
+    uuid org_id PK, FK
+    uuid id PK
+    uuid user_id FK
+    uuid project_id FK
+    text status
+  }
   ai_proposals {
     uuid org_id PK, FK
     uuid id PK
+    uuid run_id FK
     uuid project_id FK
     uuid requested_by FK
     text status
     uuid decided_by FK
+  }
+  ai_indexing {
+    uuid org_id PK, FK
   }
 ```
 
@@ -2250,6 +2267,7 @@ Unique constraints and indexes:
 
 - primary key `btree (org_id, id)`
 - `btree (deleted_at) WHERE (deleted_at IS NOT NULL)`
+- `btree (updated_at)`
 - `btree (org_id, user_id, updated_at DESC) WHERE (deleted_at IS NULL)`
 
 Removal: soft delete with `deleted_at`, then purged after 30 days.
@@ -2268,7 +2286,6 @@ One execution of an AI feature, and the queue workers claim from. Costs are in m
 | status | text |  | yes | `'queued'::text` |
 | model | text |  | yes |  |
 | prompt_version | text |  | yes |  |
-| request_key | text |  | yes |  |
 | max_steps | integer |  | yes | `20` |
 | max_cost_micros | bigint |  | yes |  |
 | cost_micros | bigint |  | yes | `0` |
@@ -2282,6 +2299,15 @@ One execution of an AI feature, and the queue workers claim from. Costs are in m
 | finished_at | timestamptz |  |  |  |
 | updated_at | timestamptz |  | yes | `now()` |
 | version | integer |  | yes | `1` |
+| project_id | uuid |  |  |  |
+| input | jsonb |  | yes | `'{}'::jsonb` |
+| output | jsonb |  |  |  |
+| draft | text |  | yes | `''::text` |
+| waiting_for | jsonb |  |  |  |
+| not_before | timestamptz |  |  |  |
+| cancel_requested_at | timestamptz |  |  |  |
+
+Notes: `input`: What was asked: text, project and period. `output`: The checked answer that people see, with its sources. `draft`: The part of the answer written so far, shown while it is being written. `waiting_for`: Proposals that a person still has to decide, and the results of the other tools of that turn.
 
 Foreign keys:
 
@@ -2291,8 +2317,8 @@ Unique constraints and indexes:
 
 - primary key `btree (org_id, id)`
 - unique `btree (org_id, conversation_id, id)`
-- unique `btree (org_id, request_key)`
 - `btree (approval_expires_at) WHERE (status = 'awaiting_approval'::text)`
+- `btree (org_id, conversation_id, created_at)`
 - `btree (lease_expires_at) WHERE (status = 'running'::text)`
 - `btree (created_at) WHERE (status = 'queued'::text)`
 - `btree (org_id, user_id, created_at DESC)`
@@ -2300,7 +2326,7 @@ Unique constraints and indexes:
 Checks:
 
 - `CHECK ((cost_micros >= 0))`
-- `CHECK ((feature = ANY (ARRAY['chat'::text, 'task_generation'::text, 'planning'::text, 'prioritization'::text, 'delay_analysis'::text, 'progress_report'::text, 'summary'::text, 'search'::text])))`
+- `CHECK ((feature = ANY (ARRAY['chat'::text, 'task_generation'::text, 'planning'::text, 'prioritization'::text, 'delay_analysis'::text, 'progress_report'::text, 'summary'::text, 'search'::text, 'next_actions'::text])))`
 - `CHECK (((status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])) = (finished_at IS NOT NULL)))`
 - `CHECK (((status = 'running'::text) = ((lease_owner IS NOT NULL) AND (lease_expires_at IS NOT NULL))))`
 - `CHECK ((max_cost_micros > 0))`
@@ -2403,7 +2429,7 @@ Removal: hard delete.
 
 ### ai.chunks
 
-Searchable pieces of text with embeddings. No approximate vector index yet: it is added in Milestone 10, once recall is measured.
+Searchable pieces of text with embeddings. Search compares all pieces of the organization, about 0.2 s for 50,000. An approximate index was measured and left out: it lost 13 to 29% of the nearest pieces.
 
 | Column | Type | Key | Required | Default |
 |---|---|---|---|---|
@@ -2419,11 +2445,13 @@ Searchable pieces of text with embeddings. No approximate vector index yet: it i
 | embedding | halfvec(1024) |  | yes |  |
 | search | tsvector |  | yes | generated |
 | created_at | timestamptz |  | yes | `now()` |
+| parent_id | uuid |  |  |  |
 
 Unique constraints and indexes:
 
 - primary key `btree (org_id, id)`
 - unique `btree (org_id, source_type, source_id, embedding_model, seq)`
+- `btree (org_id, parent_id) WHERE (parent_id IS NOT NULL)`
 - `btree (org_id, project_id, embedding_model)`
 - `gin (org_id, search)`
 
@@ -2452,6 +2480,52 @@ Unique constraints and indexes:
 
 Removal: hard delete.
 
+### core.ai_requests
+
+Runs of the assistant as the core sees them: who asked, for which project, and the credits reserved and used. One credit is one cent of model cost.
+
+| Column | Type | Key | Required | Default |
+|---|---|---|---|---|
+| org_id | uuid | PK, FK | yes |  |
+| id | uuid | PK | yes | `uuidv7()` |
+| user_id | uuid | FK | yes |  |
+| conversation_id | uuid |  | yes |  |
+| project_id | uuid | FK |  |  |
+| feature | text |  | yes |  |
+| status | text |  | yes | `'queued'::text` |
+| month | date |  | yes | `(date_trunc('month'::text, (now() AT TIME ZONE 'UTC'::text)))::date` |
+| reserved_credits | integer |  | yes |  |
+| used_credits | integer |  |  |  |
+| cost_micros | bigint |  | yes | `0` |
+| error_code | text |  |  |  |
+| created_at | timestamptz |  | yes | `now()` |
+| updated_at | timestamptz |  | yes | `now()` |
+| finished_at | timestamptz |  |  |  |
+| version | integer |  | yes | `1` |
+
+Foreign keys:
+
+- `(org_id) REFERENCES core.organizations(id) ON DELETE CASCADE`
+- `(org_id, project_id) REFERENCES core.projects(org_id, id) ON DELETE SET NULL (project_id)`
+- `(org_id, user_id) REFERENCES core.organization_members(org_id, user_id) ON DELETE CASCADE`
+
+Unique constraints and indexes:
+
+- primary key `btree (org_id, id)`
+- `btree (org_id, month, user_id)`
+- `btree (updated_at) WHERE (finished_at IS NULL)`
+- `btree (org_id, project_id) WHERE (project_id IS NOT NULL)`
+
+Checks:
+
+- `CHECK ((cost_micros >= 0))`
+- `CHECK ((reserved_credits > 0))`
+- `CHECK (((status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])) = ((finished_at IS NOT NULL) AND (used_credits IS NOT NULL))))`
+- `CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'awaiting_approval'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text])))`
+- `CHECK ((used_credits >= 0))`
+
+Removal: hard delete.
+
 ### core.ai_proposals
 
 Changes suggested by the assistant, waiting for a person to accept, edit or reject them.
@@ -2460,7 +2534,7 @@ Changes suggested by the assistant, waiting for a person to accept, edit or reje
 |---|---|---|---|---|
 | org_id | uuid | PK, FK | yes |  |
 | id | uuid | PK | yes | `uuidv7()` |
-| run_id | uuid |  | yes |  |
+| run_id | uuid | FK | yes |  |
 | project_id | uuid | FK | yes |  |
 | requested_by | uuid | FK | yes |  |
 | changes | jsonb |  | yes |  |
@@ -2471,25 +2545,51 @@ Changes suggested by the assistant, waiting for a person to accept, edit or reje
 | expires_at | timestamptz |  | yes | `(now() + '7 days'::interval)` |
 | updated_at | timestamptz |  | yes | `now()` |
 | version | integer |  | yes | `1` |
+| request_key | text |  | yes |  |
+| summary | text |  | yes | `''::text` |
+| outcome | jsonb |  |  |  |
+
+Notes: `request_key`: The tool call that made it, so that a repeated call finds it instead of making another. `outcome`: What was changed, once someone accepted it.
 
 Foreign keys:
 
 - `(org_id, decided_by) REFERENCES core.organization_members(org_id, user_id)`
 - `(org_id, project_id) REFERENCES core.projects(org_id, id) ON DELETE CASCADE`
 - `(org_id, requested_by) REFERENCES core.organization_members(org_id, user_id)`
+- `(org_id, run_id) REFERENCES core.ai_requests(org_id, id) ON DELETE CASCADE`
 
 Unique constraints and indexes:
 
 - primary key `btree (org_id, id)`
+- unique `btree (org_id, run_id, request_key)`
 - `btree (org_id, expires_at) WHERE (status = 'pending'::text)`
 - `btree (org_id, project_id, status)`
-- `btree (org_id, run_id)`
 
 Checks:
 
 - `CHECK ((jsonb_typeof(changes) = 'array'::text))`
 - `CHECK (((status = ANY (ARRAY['applied'::text, 'rejected'::text])) = ((decided_by IS NOT NULL) AND (decided_at IS NOT NULL))))`
 - `CHECK ((status = ANY (ARRAY['pending'::text, 'applied'::text, 'rejected'::text, 'expired'::text])))`
+
+Removal: hard delete.
+
+### core.ai_indexing
+
+Progress of reading an organization into the search index. No row means that it still has to begin.
+
+| Column | Type | Key | Required | Default |
+|---|---|---|---|---|
+| org_id | uuid | PK, FK | yes |  |
+| started_at | timestamptz |  | yes | `now()` |
+| finished_at | timestamptz |  |  |  |
+
+Foreign keys:
+
+- `(org_id) REFERENCES core.organizations(id) ON DELETE CASCADE`
+
+Unique constraints and indexes:
+
+- primary key `btree (org_id)`
 
 Removal: hard delete.
 

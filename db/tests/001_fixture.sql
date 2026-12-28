@@ -60,12 +60,16 @@ BEGIN
   INSERT INTO core.daily_project_stats (org_id, project_id, day) VALUES (org, prj, current_date);
   INSERT INTO core.daily_member_stats (org_id, user_id, day) VALUES (org, dev, current_date);
   INSERT INTO core.saved_reports (org_id, name, definition, created_by) VALUES (org, 'Weekly', '{}', own);
-  INSERT INTO core.ai_proposals (org_id, run_id, project_id, requested_by, changes) VALUES (org, test.id(o, 'run'), prj, dev, '[]');
+  INSERT INTO core.ai_indexing (org_id) VALUES (org);
+  INSERT INTO core.ai_requests (org_id, id, user_id, conversation_id, project_id, feature, reserved_credits)
+    VALUES (org, test.id(o, 'run'), dev, test.id(o, 'conversation'), prj, 'chat', 50);
+  INSERT INTO core.ai_proposals (org_id, id, run_id, project_id, requested_by, changes, request_key)
+    VALUES (org, test.id(o, 'proposal'), test.id(o, 'run'), prj, dev, '[]', 'call1');
 
   SET LOCAL ROLE app_ai;
   INSERT INTO ai.conversations (org_id, id, user_id) VALUES (org, test.id(o, 'conversation'), dev);
-  INSERT INTO ai.runs (org_id, id, conversation_id, user_id, feature, model, prompt_version, request_key, max_cost_micros)
-    VALUES (org, test.id(o, 'run'), test.id(o, 'conversation'), dev, 'chat', 'claude-opus-5-6', 'v1', 'k1', 500000);
+  INSERT INTO ai.runs (org_id, id, conversation_id, user_id, feature, model, prompt_version, max_cost_micros)
+    VALUES (org, test.id(o, 'run'), test.id(o, 'conversation'), dev, 'chat', 'claude-opus-5-6', 'v1', 500000);
   INSERT INTO ai.messages (org_id, conversation_id, seq, run_id, role, content) VALUES (org, test.id(o, 'conversation'), 1, test.id(o, 'run'), 'user', '"hi"');
   INSERT INTO ai.run_steps (org_id, run_id, seq, kind, model, input_tokens, output_tokens, duration_ms) VALUES (org, test.id(o, 'run'), 1, 'model', 'claude-opus-5-6', 10, 5, 100);
   INSERT INTO ai.preferences (org_id, content, created_by) VALUES (org, 'Sprints last two weeks', own);

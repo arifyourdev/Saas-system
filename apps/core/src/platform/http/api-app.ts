@@ -102,7 +102,8 @@ export async function createApiApp(
     nameSpace: 'rate:ip:',
     // General limits fail open: a cache outage should not become an API outage. Login limits will not.
     skipOnError: true,
-    allowList: isHealth,
+    // Our own AI service has one address for the work of everyone.
+    allowList: (request) => isHealth(request) || isInternal(request),
     errorResponseBuilder: (_request, { after }) => new AppError('rate_limited', `Try again in ${after}`),
   });
 
@@ -129,6 +130,10 @@ export async function createApiApp(
   );
   app.useGlobalFilters(new ProblemFilter(logger));
   return app;
+}
+
+function isInternal(request: FastifyRequest): boolean {
+  return request.routeOptions.url?.startsWith('/internal/') ?? false;
 }
 
 function isHealth(request: FastifyRequest): boolean {

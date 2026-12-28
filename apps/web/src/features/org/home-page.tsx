@@ -2,13 +2,15 @@
 
 import type { Project } from '@saas/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { Bot } from 'lucide-react';
 import Link from 'next/link';
 
 import { ok } from '@/api/client';
 import { useApi } from '@/services';
-import { ButtonLink } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Empty, Loaded } from '@/ui/loaded';
 import { Page, Section } from '@/ui/page';
+import { useCanAsk, useStart } from '../assistant/queries';
 import { textLink } from '../auth/text-link';
 import { ProjectCard } from '../projects/projects-page';
 import { TaskList } from '../tasks/task-list';
@@ -21,6 +23,8 @@ export function HomePage() {
   const { orgId, me, keys } = useOrg();
   const api = useApi();
   const { taskId, open } = useOpenTask();
+  const canAsk = useCanAsk();
+  const next = useStart();
   const base = `/orgs/${orgId}`;
   const projects = useQuery({
     // The same as in the sidebar, so it is read once.
@@ -35,7 +39,22 @@ export function HomePage() {
   const active = (list: Project[]) =>
     list.filter(({ status }) => status !== 'completed' && status !== 'cancelled');
   return (
-    <Page title={`Hello, ${me.displayName.split(' ')[0] ?? ''}`}>
+    <Page
+      title={`Hello, ${me.displayName.split(' ')[0] ?? ''}`}
+      actions={
+        canAsk ? (
+          <Button
+            pending={next.isPending}
+            onClick={() => {
+              next.mutate({ feature: 'next_actions' });
+            }}
+          >
+            <Bot aria-hidden />
+            What should I do next?
+          </Button>
+        ) : null
+      }
+    >
       <Section
         title="Your tasks"
         actions={

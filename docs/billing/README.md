@@ -46,7 +46,7 @@ apps/core/src/
 │   ├── infrastructure/      payment-provider.ts, the only code that knows Stripe, and the account setup
 │   ├── http/                Billing, plans, webhooks
 │   └── worker/              Keeps both sides in step
-├── modules/entitlements/worker/   The warning at 80% of the storage
+├── modules/entitlements/worker/   The warning at 80% of the storage or AI credits
 └── setup-payments.ts        pnpm setup:payments
 packages/contracts/src/billing.ts
 db/migrations/20261228001700_subscriptions_billing.sql
@@ -230,7 +230,6 @@ The tests also found a real mistake: after Stripe had lost a customer, a repeate
 - One currency, and no billing by consumption. Both were left out of version 1 on purpose.
 - A dispute appears after the daily check, not at once.
 - Renaming an organization does not rename the customer at Stripe. The billing page there can.
-- The warning at 80% covers storage. AI credits follow with Milestone 10.
 - If someone manages to buy two subscriptions, the first one counts. The second one is logged as an error, and
   must be cancelled and refunded by hand.
 - Thirty days after an organization closes, our copies of its invoices are erased with everything else. Stripe keeps the

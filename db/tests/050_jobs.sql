@@ -1,7 +1,7 @@
 -- Queue claiming, purging and partition maintenance.
 BEGIN;
-INSERT INTO ai.runs (org_id, conversation_id, user_id, feature, model, prompt_version, request_key, max_cost_micros)
-  SELECT test.id('a', 'org'), test.id('a', 'conversation'), test.id('a', 'dev'), 'chat', 'm', 'v1', 'x' || i, 1 FROM generate_series(1, 5) i;
+INSERT INTO ai.runs (org_id, conversation_id, user_id, feature, model, prompt_version, max_cost_micros)
+  SELECT test.id('a', 'org'), test.id('a', 'conversation'), test.id('a', 'dev'), 'chat', 'm', 'v1', 1 FROM generate_series(1, 5) i;
 SET LOCAL ROLE app_ai;
 SELECT test.ok(count(*) FILTER (WHERE org_id = test.id('a', 'org')) = 2 AND count(*) FILTER (WHERE org_id = test.id('b', 'org')) = 1,
   'claiming limits runs per organization') FROM app.claim_ai_runs('w1', 10, interval '1 minute', 2);

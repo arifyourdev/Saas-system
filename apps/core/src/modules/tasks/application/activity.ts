@@ -15,6 +15,8 @@ export interface Activity {
   taskId: string;
   /** null when the system did it. */
   actorUserId: string | null;
+  /** ai when that person accepted what the assistant suggested. */
+  by?: 'user' | 'ai';
   /** `<thing>.<past tense>`, such as `task.updated`. */
   action: string;
   /** Before and after, by field. People by ID, so that deleting an account removes their name here too. */
@@ -32,7 +34,7 @@ export async function recordActivity(tx: TenantTx, ...entries: Activity[]): Prom
         project_id: entry.projectId,
         task_id: entry.taskId,
         actor_user_id: entry.actorUserId,
-        actor_type: entry.actorUserId === null ? 'system' : 'user',
+        actor_type: entry.actorUserId === null ? 'system' : (entry.by ?? 'user'),
         action: entry.action,
         changes: JSON.stringify(entry.changes ?? {}),
       })),

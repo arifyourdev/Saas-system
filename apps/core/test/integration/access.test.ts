@@ -79,7 +79,11 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
     allowed: ['owner', 'admin'],
     body: () => ({ individualAnalyticsEnabled: true }),
   },
-  { route: 'PATCH /v1/orgs/{orgId}/ai', allowed: ['owner', 'admin'], body: () => ({ enabled: false }) },
+  {
+    route: 'PATCH /v1/orgs/{orgId}/ai',
+    allowed: ['owner', 'admin'],
+    body: () => ({ memberCreditsPerMonth: 100 }),
+  },
   { route: 'GET /v1/orgs/{orgId}/usage', allowed: ['owner', 'admin'] },
   { route: 'GET /v1/orgs/{orgId}/me', allowed: ['owner', 'admin', 'member', 'viewer'] },
   { route: 'GET /v1/orgs/{orgId}/roles', allowed: ['owner', 'admin', 'member', 'viewer'] },
@@ -221,6 +225,35 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
     allowed: all,
     body: () => ({ inApp: true, email: true }),
   },
+  // The viewer role does not include the assistant.
+  ...[
+    'GET /v1/orgs/{orgId}/ai',
+    'POST /v1/orgs/{orgId}/ai/runs/{id}/cancel',
+    'GET /v1/orgs/{orgId}/ai/conversations',
+    'GET /v1/orgs/{orgId}/ai/conversations/{id}',
+    'DELETE /v1/orgs/{orgId}/ai/conversations/{id}',
+    'GET /v1/orgs/{orgId}/ai/proposals/{id}',
+    'POST /v1/orgs/{orgId}/ai/proposals/{id}/reject',
+    'GET /v1/orgs/{orgId}/ai/preferences',
+  ].map((route) => ({ route, allowed: ['owner', 'admin', 'member'] as OrgRole[] })),
+  {
+    route: 'POST /v1/orgs/{orgId}/ai/runs',
+    allowed: ['owner', 'admin', 'member'],
+    body: () => ({ feature: 'prioritization', projectId: randomUUID() }),
+  },
+  {
+    route: 'POST /v1/orgs/{orgId}/ai/proposals/{id}/accept',
+    allowed: ['owner', 'admin', 'member'],
+    body: () => ({ changes: [{ type: 'create_task', ref: 'a', title: 'A' }] }),
+  },
+  { route: 'GET /v1/orgs/{orgId}/ai/usage', allowed: managers },
+  { route: 'POST /v1/orgs/{orgId}/ai/preferences', allowed: managers, body: () => ({ content: 'Be kind' }) },
+  {
+    route: 'PUT /v1/orgs/{orgId}/ai/preferences/{id}',
+    allowed: managers,
+    body: () => ({ content: 'Be kind' }),
+  },
+  { route: 'DELETE /v1/orgs/{orgId}/ai/preferences/{id}', allowed: managers },
 ];
 
 const documentedRoutes = (): string[] =>

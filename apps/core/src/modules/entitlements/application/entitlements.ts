@@ -73,13 +73,7 @@ export class Entitlements implements OrgQuota {
         select ${counted.seats} as seats, ${counted.projects} as projects, ${counted.storage_bytes} as bytes`.execute(
         tx,
       );
-      const credits = await tx
-        .selectFrom('usage_counters')
-        .select('used')
-        .where('org_id', '=', access.orgId)
-        .where('metric', '=', 'ai_credits_per_month')
-        .where('period_start', '=', sql<Date>`date_trunc('month', now() at time zone 'UTC')::date`)
-        .executeTakeFirst();
+      const credits = await selectCredits(tx, access.orgId).executeTakeFirst();
       return {
         plan,
         limits,
@@ -116,6 +110,28 @@ export async function readRoom(
   const { rows } = await sql<{ used: string }>`select ${counted[metric]} as used`.execute(tx);
   return { used: Number(rows[0]?.used), max, planKey };
 }
+
+/**
+ * The AI credits of this month: those used, and those set aside for runs that go on. Locks the counter if there is
+ * one, so that what is decided from the answer is still true when it is written.
+ */
+export async function readRoomForCredits(
+  tx: TenantTx,
+  orgId: string,
+): Promise<{ used: number; reserved: number; max: number | null; planKey: string }> {
+  const row = await selectCredits(tx, orgId).forUpdate().executeTakeFirst();
+  const { limits, planKey } = await readLimits(tx, orgId);
+  const [used, reserved] = [Number(row?.used ?? 0), Number(row?.reserved ?? 0)];
+  return { used, reserved, max: limits.aiCreditsPerMonth, planKey };
+}
+
+const selectCredits = (tx: TenantTx, orgId: string) =>
+  tx
+    .selectFrom('usage_counters')
+    .select(['used', 'reserved'])
+    .where('org_id', '=', orgId)
+    .where('metric', '=', 'ai_credits_per_month')
+    .where('period_start', '=', sql<Date>`date_trunc('month', now() at time zone 'UTC')::date`);
 
 const unlimited = 'unlimited';
 const cacheKey = (orgId: string): string => `org:${orgId}:requests-per-minute`;

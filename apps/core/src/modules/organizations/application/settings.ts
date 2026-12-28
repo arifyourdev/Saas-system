@@ -15,6 +15,7 @@ export interface SettingsChange {
   requireMfa?: boolean | undefined;
   individualAnalyticsEnabled?: boolean | undefined;
   aiEnabled?: boolean | undefined;
+  aiMemberCreditsPerMonth?: number | null | undefined;
 }
 
 @Injectable()
@@ -52,6 +53,10 @@ export class Settings {
           individual_analytics_enabled:
             change.individualAnalyticsEnabled ?? before.security.individualAnalyticsEnabled,
           ai_enabled: change.aiEnabled ?? before.ai.enabled,
+          ai_member_credits_per_month:
+            change.aiMemberCreditsPerMonth === undefined
+              ? before.ai.memberCreditsPerMonth
+              : change.aiMemberCreditsPerMonth,
         })
         .where('id', '=', access.orgId)
         .where('version', '=', version)
@@ -95,7 +100,7 @@ export async function readOrganization(tx: TenantTx, orgId: string): Promise<Org
     name: row.name,
     preferences: preferencesSchema.parse(row.settings),
     security: { requireMfa: row.require_mfa, individualAnalyticsEnabled: row.individual_analytics_enabled },
-    ai: { enabled: row.ai_enabled },
+    ai: { enabled: row.ai_enabled, memberCreditsPerMonth: row.ai_member_credits_per_month },
     version: row.version,
   };
 }

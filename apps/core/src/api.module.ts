@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
 import { AccessModule } from './modules/access/index.js';
+import { AiGatewayModule } from './modules/ai-gateway/index.js';
 import { AuditModule } from './modules/audit/index.js';
 import { BillingModule } from './modules/billing/index.js';
 import { CollaborationModule } from './modules/collaboration/index.js';
@@ -39,6 +40,7 @@ export class ApiModule {
         TasksModule,
         CollaborationModule.register(config),
         NotificationsModule,
+        AiGatewayModule.register(config),
       ],
       providers: [
         AccessGuard,

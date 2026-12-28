@@ -1,6 +1,6 @@
 # ADR 0010: Separate AI service that owns its agent loop
 
-Status: accepted, 2026-12-27
+Status: accepted, 2026-12-27. The model comes from OpenAI since [ADR 0021](0021-openai.md)
 
 ## 1. Context
 

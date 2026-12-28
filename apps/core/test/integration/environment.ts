@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 
 import type { TestProject } from 'vitest/node';
 
+import { FakeAi } from './fake-ai.js';
 import { FakeStripe, stripeKey } from './fake-stripe.js';
 
 const run = promisify(execFile);
@@ -33,6 +34,8 @@ const urls = {
   /** Ours, which remembers, and Stripe's own, which is strict. */
   payments: '',
   stripeMock: 'http://127.0.0.1:12112',
+  /** Stands in for the AI service. */
+  ai: '',
 };
 
 /** Shared by every test file, because the worker of one may send the emails of another. */
@@ -40,6 +43,7 @@ const keys = {
   APP_SECRET_KEYS: `test1:${randomBytes(32).toString('base64')}`,
   AUTH_SIGNING_KEYS: `test1:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`,
   STRIPE_SECRET_KEY: stripeKey,
+  AI_SERVICE_SECRETS: randomBytes(32).toString('hex'),
   STRIPE_WEBHOOK_SECRETS: `whsec_${randomBytes(24).toString('hex')}`,
 };
 
@@ -61,10 +65,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
   );
   await Promise.all([compose('run', '--rm', 'migrate'), compose('run', '--rm', 'storage-setup')]);
   const payments = new FakeStripe();
+  const ai = new FakeAi(keys.AI_SERVICE_SECRETS);
   project.provide('keys', keys);
-  project.provide('urls', { ...urls, payments: await payments.start() });
+  project.provide('urls', { ...urls, payments: await payments.start(), ai: await ai.start() });
   return async () => {
     payments.stop();
+    ai.stop();
     if (!process.env['KEEP_TEST_ENV']) await compose('down', '-v');
   };
 }

@@ -87,6 +87,11 @@ export class Live {
     this.#socket.disconnect().connect();
   }
 
+  /** An attempt made without a network can hang for 20 seconds. Once the network is back, a new one works at once. */
+  networkBack(): void {
+    if (!this.#socket?.connected) this.restart();
+  }
+
   close(): void {
     for (const timer of this.#timers) clearTimeout(timer);
     this.#timers.clear();

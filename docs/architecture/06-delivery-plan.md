@@ -2,7 +2,7 @@
 
 ## 6.1 Repository layout
 
-One repository, so an API change and its client change land together. `apps/ai`, `infra/terraform`,
+One repository, so an API change and its client change land together. `infra/terraform`,
 `infra/observability` and the top-level `tests/` do not exist yet.
 
 ```text
@@ -14,7 +14,7 @@ saas-system/
 │   │       │   └── tasks/ domain/ application/ infrastructure/ http/ index.ts
 │   │       └── platform/  database, events, http, errors, logging, telemetry, ...
 │   ├── web/               Next.js, with its browser tests in e2e/
-│   └── ai/                FastAPI service and agent worker
+│   └── ai/                FastAPI service and agent worker, with the AI evaluation in tests/
 ├── packages/
 │   └── contracts/         Request and response schemas
 ├── db/
@@ -27,7 +27,7 @@ saas-system/
 │   ├── compose/           Local environment, Nginx
 │   ├── terraform/
 │   └── observability/     Collector, dashboards, alerts
-├── tests/                 Load, AI evaluation
+├── tests/                 Load
 ├── docs/
 └── .github/workflows/
 ```
@@ -42,7 +42,7 @@ Latest stable releases on 2026-12-27. Exact versions are pinned in the lockfile.
 | TypeScript | 6.0 | Version 7 is out, but the NestJS 12 CLI depends on 6.0 |
 | NestJS, Next.js, React | 12, 16, 19 | |
 | PostgreSQL, pgvector | 18, latest on RDS | Version 18 provides `uuidv7()` |
-| Python, FastAPI | 3.14, 0.168 | |
+| Python, FastAPI | 3.14, 0.169 | In containers only: the same policy blocks some of its packages |
 | BullMQ, Zod, Kysely | 6, 4, 0.29 | |
 | pnpm | 11 | Version 12 is a native program that this Windows machine's Application Control policy blocks. Version 11 runs on Node.js |
 

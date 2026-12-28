@@ -27,6 +27,8 @@ export const notificationDefaults = {
   'billing.plan_ended': { inApp: true, email: true },
   /** For those who can see billing: 80% of the storage or AI credits is used. */
   'usage.warned': { inApp: true, email: true },
+  /** The assistant suggested changes, and you have not decided about them. */
+  'ai.proposal_waiting': { inApp: true, email: false },
 } as const;
 export type NotificationType = keyof typeof notificationDefaults;
 export const notificationTypes = Object.keys(notificationDefaults) as [
@@ -57,6 +59,8 @@ export const notificationSchema = z
     endsAt: z.iso.datetime().nullable(),
     /** Which limit is nearly reached. */
     metric: z.enum(['storage_bytes', 'ai_credits_per_month']).nullable(),
+    /** The conversation with the assistant that waits for you. */
+    conversationId: z.uuid().nullable(),
   })
   .meta({ id: 'Notification' });
 export type Notification = z.infer<typeof notificationSchema>;

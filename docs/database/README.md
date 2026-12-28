@@ -154,8 +154,9 @@ then run `/db/tools/explain.sql` from `/db/tools`.
 `tasks` has 11 indexes, as large together as the table itself, and each one slows writes a little. At the planned peak of 60 writes a second that is
 affordable. Milestone 12 will use real usage statistics to remove any that are not earning their place.
 
-There is no approximate vector index yet. Combined with a tenant filter it can return too few results without
-any error, so it waits for Milestone 10, when recall can be measured.
+There is no approximate vector index. Search by meaning compares every piece of text of the organization, which
+takes about 0.2 seconds for 50,000 pieces. An approximate index answered in 4 ms and missed 13 to 29% of the
+nearest pieces, without any error. [ADR 0011](../adr/0011-vector-search.md) has the measurements.
 
 ## Connections
 

@@ -8,8 +8,13 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+  - package-ecosystem: uv
+    directory: /apps/ai
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: docker
-    directories: [/apps/core, /apps/web]
+    directories: [/apps/core, /apps/web, /apps/ai]
     schedule: { interval: weekly }
   - package-ecosystem: docker-compose
     directory: /infra/compose

@@ -28,7 +28,9 @@
     "generate:db": "pnpm --filter @saas/core generate:db",
     "generate:openapi": "pnpm build && pnpm --filter @saas/core generate:openapi && pnpm --filter @saas/web generate:api",
     "dev:build": "tsc -b --watch",
-    "test:db": "sh db/test.sh"
+    "test:db": "sh db/test.sh",
+    "test:ai": "sh apps/ai/test.sh",
+    "evaluate:ai": "sh apps/ai/evaluate.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

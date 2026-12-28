@@ -100,6 +100,15 @@ export class FileStorage implements OnApplicationShutdown {
     return Body as Readable;
   }
 
+  /** A file that passed the scan. */
+  async read(key: string): Promise<Uint8Array> {
+    const { Body } = await this.#client.send(
+      new GetObjectCommand({ Bucket: this.config.STORAGE_FILES_BUCKET, Key: key }),
+    );
+    if (!Body) throw new Error('The storage returned no content');
+    return await Body.transformToByteArray();
+  }
+
   /** Publishes an upload. Fails if it was replaced since, so what was scanned is what people get. */
   async acceptUpload(key: string, etag: string): Promise<void> {
     await this.#client.send(

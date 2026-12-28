@@ -14,7 +14,7 @@ const inProject = [
 /** Named after the project itself, which is their aggregate. */
 const ofProject = ['workflow.changed', 'project.updated', 'project.deleted'] satisfies HintType[];
 const ofOrganization = ['organization.updated', 'access.changed', 'labels.changed'] satisfies HintType[];
-const personal = ['notification.created', 'notification.read'] satisfies HintType[];
+const personal = ['notification.created', 'notification.read', 'ai.run_changed'] satisfies HintType[];
 
 /** After these, somebody may no longer see what they joined. */
 export const accessEvents: readonly string[] = [

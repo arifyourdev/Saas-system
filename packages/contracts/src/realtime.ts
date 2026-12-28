@@ -52,6 +52,8 @@ export const hintTypes = [
   // For you, once you joined the organization.
   'notification.created',
   'notification.read',
+  /** A run of the assistant has a new status. `id` is the run. */
+  'ai.run_changed',
 ] as const;
 export type HintType = (typeof hintTypes)[number];
 

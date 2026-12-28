@@ -459,14 +459,188 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Whether you can use the assistant, and the credits left */
+        get: operations["Assistant_overview"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Turn AI features on or off. Send the version in If-Match */
+        /** Turn the assistant on or off, or limit what one person may use. Send the version in If-Match */
         patch: operations["Settings_updateAi"];
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List your conversations, the last used first */
+        get: operations["Assistant_listConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one of your conversations */
+        get: operations["Assistant_readConversation"];
+        put?: never;
+        post?: never;
+        /** Delete one of your conversations */
+        delete: operations["Assistant_deleteConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the notes that the assistant reads before every answer */
+        get: operations["Assistant_listPreferences"];
+        put?: never;
+        /** Add a note for the assistant */
+        post: operations["Assistant_addPreference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/preferences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a note for the assistant */
+        put: operations["Assistant_setPreference"];
+        post?: never;
+        /** Remove a note for the assistant */
+        delete: operations["Assistant_removePreference"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/proposals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read changes that the assistant suggests to you */
+        get: operations["Assistant_readProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/proposals/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make the suggested changes, or an edited selection of them. All are made or none */
+        post: operations["Assistant_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn the suggested changes down */
+        post: operations["Assistant_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the assistant for something. The answer appears in the conversation */
+        post: operations["Assistant_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one of your requests */
+        post: operations["Assistant_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Credits used this month, by person and by purpose */
+        get: operations["Assistant_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/orgs/{orgId}/audit-log": {
@@ -1564,11 +1738,172 @@ export interface components {
             /** @enum {string} */
             status: "accepted";
         };
+        AcceptProposal: {
+            changes: ({
+                /** @default  */
+                description: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                dueDate: string | null;
+                name: string;
+                ref: string;
+                /** @enum {string} */
+                type: "create_milestone";
+            } | {
+                /** @default [] */
+                after: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                })[];
+                /**
+                 * Format: uuid
+                 * @default null
+                 */
+                assigneeUserId: string | null;
+                /** @default  */
+                description: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                dueDate: string | null;
+                /** @default null */
+                estimate: number | null;
+                /** @default null */
+                milestone: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                }) | null;
+                /** @default null */
+                parent: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                }) | null;
+                /**
+                 * @default none
+                 * @enum {string}
+                 */
+                priority: "none" | "low" | "medium" | "high" | "urgent";
+                ref: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                startDate: string | null;
+                title: string;
+                /** @enum {string} */
+                type: "create_task";
+            } | {
+                /** @default  */
+                reason: string;
+                set: {
+                    /** Format: uuid */
+                    assigneeUserId?: string | null;
+                    /** Format: date */
+                    dueDate?: string | null;
+                    estimate?: number | null;
+                    /** @enum {string} */
+                    priority?: "none" | "low" | "medium" | "high" | "urgent";
+                    /** Format: date */
+                    startDate?: string | null;
+                };
+                /** Format: uuid */
+                taskId: string;
+                /** @enum {string} */
+                type: "update_task";
+                version: number;
+            })[];
+        };
         AccessToken: {
             accessToken: string;
             expiresIn: number;
             /** @enum {string} */
             status: "signed_in";
+        };
+        AiPreference: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+        };
+        AiPreferenceList: {
+            data: components["schemas"]["AiPreference"][];
+        };
+        AiRun: {
+            answer: {
+                sources: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    projectId: string;
+                    quote: string;
+                    /** Format: uuid */
+                    taskId: string | null;
+                    title: string;
+                    /** @enum {string} */
+                    type: "project" | "task" | "comment" | "attachment";
+                }[];
+                text: string;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            credits: number;
+            draft: string;
+            /** @enum {string|null} */
+            error: "limit_reached" | "timed_out" | "refused" | "invalid_answer" | "unavailable" | "access_lost" | "conversation_full" | "internal" | null;
+            /** @enum {string} */
+            feature: "chat" | "search" | "task_generation" | "planning" | "prioritization" | "delay_analysis" | "progress_report" | "summary" | "next_actions";
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string | null;
+            proposalIds: string[];
+            question: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "awaiting_approval" | "succeeded" | "failed" | "cancelled";
+            steps: {
+                /** @enum {string} */
+                outcome: "ok" | "denied" | "invalid" | "error";
+                tool: string | null;
+            }[];
+        };
+        AiUsage: {
+            features: {
+                credits: number;
+                /** @enum {string} */
+                feature: "chat" | "search" | "task_generation" | "planning" | "prioritization" | "delay_analysis" | "progress_report" | "summary" | "next_actions";
+                runs: number;
+            }[];
+            /** Format: date */
+            month: string;
+            people: {
+                credits: number;
+                person: components["schemas"]["Person"];
+                runs: number;
+            }[];
+        };
+        Assistant: {
+            available: boolean;
+            credits: {
+                limit: number | null;
+                memberLimit: number | null;
+                /** Format: date */
+                renewsOn: string;
+                used: number;
+                usedByYou: number;
+            };
+            enabled: boolean;
         };
         Attachment: {
             contentType: string;
@@ -1654,6 +1989,33 @@ export interface components {
         };
         CommentList: {
             data: components["schemas"]["Comment"][];
+            nextCursor: string | null;
+        };
+        Conversation: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ConversationDetail: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string | null;
+            runs: components["schemas"]["AiRun"][];
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ConversationList: {
+            data: components["schemas"]["Conversation"][];
             nextCursor: string | null;
         };
         Download: {
@@ -1800,6 +2162,8 @@ export interface components {
             at: string;
             /** Format: uuid */
             commentId: string | null;
+            /** Format: uuid */
+            conversationId: string | null;
             /** Format: date */
             dueDate: string | null;
             /** Format: date-time */
@@ -1827,7 +2191,7 @@ export interface components {
                 title: string;
             } | null;
             /** @enum {string} */
-            type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned";
+            type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned" | "ai.proposal_waiting";
         };
         NotificationList: {
             data: components["schemas"]["Notification"][];
@@ -1837,7 +2201,7 @@ export interface components {
             email: boolean;
             inApp: boolean;
             /** @enum {string} */
-            type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned";
+            type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned" | "ai.proposal_waiting";
         };
         NotificationPreferenceList: {
             data: components["schemas"]["NotificationPreference"][];
@@ -1845,6 +2209,7 @@ export interface components {
         Organization: {
             ai: {
                 enabled: boolean;
+                memberCreditsPerMonth: number | null;
             };
             /** Format: uuid */
             id: string;
@@ -2032,6 +2397,138 @@ export interface components {
             data: components["schemas"]["ProjectTeam"][];
             nextCursor: string | null;
         };
+        Proposal: {
+            changes: ({
+                /** @default  */
+                description: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                dueDate: string | null;
+                name: string;
+                ref: string;
+                /** @enum {string} */
+                type: "create_milestone";
+            } | {
+                /** @default [] */
+                after: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                })[];
+                /**
+                 * Format: uuid
+                 * @default null
+                 */
+                assigneeUserId: string | null;
+                /** @default  */
+                description: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                dueDate: string | null;
+                /** @default null */
+                estimate: number | null;
+                /** @default null */
+                milestone: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                }) | null;
+                /** @default null */
+                parent: ({
+                    ref: string;
+                } | {
+                    /** Format: uuid */
+                    id: string;
+                }) | null;
+                /**
+                 * @default none
+                 * @enum {string}
+                 */
+                priority: "none" | "low" | "medium" | "high" | "urgent";
+                ref: string;
+                /**
+                 * Format: date
+                 * @default null
+                 */
+                startDate: string | null;
+                title: string;
+                /** @enum {string} */
+                type: "create_task";
+            } | {
+                /** @default  */
+                reason: string;
+                set: {
+                    /** Format: uuid */
+                    assigneeUserId?: string | null;
+                    /** Format: date */
+                    dueDate?: string | null;
+                    estimate?: number | null;
+                    /** @enum {string} */
+                    priority?: "none" | "low" | "medium" | "high" | "urgent";
+                    /** Format: date */
+                    startDate?: string | null;
+                };
+                /** Format: uuid */
+                taskId: string;
+                /** @enum {string} */
+                type: "update_task";
+                version: number;
+            })[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            milestones: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            outcome: {
+                created: {
+                    /** Format: uuid */
+                    id: string;
+                    key: string;
+                    title: string;
+                }[];
+                updated: {
+                    /** Format: uuid */
+                    id: string;
+                    key: string;
+                    title: string;
+                }[];
+            } | null;
+            people: components["schemas"]["Person"][];
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            runId: string;
+            /** @enum {string} */
+            status: "pending" | "applied" | "rejected" | "expired";
+            summary: string;
+            tasks: {
+                assignee: components["schemas"]["Person"] | null;
+                /** Format: date */
+                dueDate: string | null;
+                estimate: number | null;
+                /** Format: uuid */
+                id: string;
+                key: string;
+                /** @enum {string} */
+                priority: "none" | "low" | "medium" | "high" | "urgent";
+                /** Format: date */
+                startDate: string | null;
+                title: string;
+                version: number;
+            }[];
+        };
         ReceivedInvitationList: {
             data: {
                 /** Format: date-time */
@@ -2079,6 +2576,65 @@ export interface components {
         SignInResult: components["schemas"]["AccessToken"] | {
             /** @enum {string} */
             status: "mfa_required";
+        };
+        StartedRun: {
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            id: string;
+        };
+        StartRun: {
+            /** Format: uuid */
+            conversationId?: string;
+            /** @enum {string} */
+            feature: "chat";
+            /** Format: uuid */
+            projectId?: string;
+            text: string;
+        } | {
+            /** @enum {string} */
+            feature: "search";
+            /** Format: uuid */
+            projectId?: string;
+            text: string;
+        } | {
+            /** @enum {string} */
+            feature: "task_generation";
+            /** Format: uuid */
+            projectId: string;
+            text: string;
+        } | {
+            /** @enum {string} */
+            feature: "planning";
+            /** Format: uuid */
+            projectId: string;
+            text: string;
+        } | {
+            /** @enum {string} */
+            feature: "prioritization";
+            /** Format: uuid */
+            projectId: string;
+        } | {
+            /** @enum {string} */
+            feature: "delay_analysis";
+            /** Format: uuid */
+            projectId: string;
+        } | {
+            /** @default 7 */
+            days: number;
+            /** @enum {string} */
+            feature: "progress_report";
+            /** Format: uuid */
+            projectId: string;
+        } | {
+            /** @enum {string} */
+            feature: "summary";
+            /** Format: uuid */
+            projectId?: string;
+            text: string;
+        } | {
+            /** @enum {string} */
+            feature: "next_actions";
         };
         Subscription: {
             endsAtPeriodEnd: boolean;
@@ -3348,6 +3904,37 @@ export interface operations {
             };
         };
     };
+    Assistant_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assistant"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     Settings_updateAi: {
         parameters: {
             query?: never;
@@ -3363,7 +3950,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    enabled: boolean;
+                    enabled?: boolean;
+                    memberCreditsPerMonth?: number | null;
                 };
             };
         };
@@ -3375,6 +3963,455 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_listConversations: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_readConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetail"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_deleteConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_listPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreferenceList"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_addPreference: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A new random value for each action, sent again when retrying it. A retry within 24 hours returns the first answer instead of repeating the action. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreference"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_setPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreference"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_removePreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_readProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_accept: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A new random value for each action, sent again when retrying it. A retry within 24 hours returns the first answer instead of repeating the action. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptProposal"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_reject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A new random value for each action, sent again when retrying it. A retry within 24 hours returns the first answer instead of repeating the action. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_start: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A new random value for each action, sent again when retrying it. A retry within 24 hours returns the first answer instead of repeating the action. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRun"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedRun"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_cancel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A new random value for each action, sent again when retrying it. A retry within 24 hours returns the first answer instead of repeating the action. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    Assistant_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
                 };
             };
             /** @description Any error */
@@ -4361,7 +5398,7 @@ export interface operations {
             header?: never;
             path: {
                 orgId: string;
-                type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned";
+                type: "task.assigned" | "task.due_soon" | "task.status_changed" | "comment.mentioned" | "comment.created" | "project.added" | "file.rejected" | "billing.payment_failed" | "billing.trial_ending" | "billing.plan_ended" | "usage.warned" | "ai.proposal_waiting";
             };
             cookie?: never;
         };

@@ -60,32 +60,7 @@ export class TaskLinks {
 
   /** The blocker can be in another project, if the person can see that one too. */
   async addBlocker(access: OrgAccess, taskId: string, blockerId: string): Promise<TaskDetail> {
-    const { orgId, userId } = access;
-    return await explaining(rules, () =>
-      this.db.tenant(access, async (tx) => {
-        const place = await requireInTask(tx, access, taskId, 'task.update');
-        await requireInTask(tx, access, blockerId, 'project.read');
-        const added = await tx
-          .insertInto('task_dependencies')
-          .values({
-            org_id: orgId,
-            blocker_task_id: blockerId,
-            blocked_task_id: taskId,
-            created_by: userId,
-          })
-          .onConflict((conflict) => conflict.doNothing())
-          .executeTakeFirst();
-        if (added.numInsertedOrUpdatedRows) {
-          // By ID: the key of a task in a hidden project would tell readers of this history that it exists.
-          await announce(tx, access, place, 'task.blocker_added', 'blockers', { taskId: blockerId });
-        }
-        const task = await readTask(tx, access, place);
-        if (task.blockedBy.length > maxBlockers) {
-          throw new AppError('rule_violated', `A task can wait for ${maxBlockers} others`);
-        }
-        return task;
-      }),
-    );
+    return await this.db.tenant(access, (tx) => addBlocker(tx, access, taskId, blockerId));
   }
 
   async removeBlocker(access: OrgAccess, taskId: string, blockerId: string): Promise<void> {
@@ -121,6 +96,38 @@ export class TaskLinks {
         .execute();
     });
   }
+}
+
+/** In a transaction that can hold more. */
+export async function addBlocker(
+  tx: TenantTx,
+  access: OrgAccess,
+  taskId: string,
+  blockerId: string,
+): Promise<TaskDetail> {
+  return await explaining(rules, async () => {
+    const place = await requireInTask(tx, access, taskId, 'task.update');
+    await requireInTask(tx, access, blockerId, 'project.read');
+    const added = await tx
+      .insertInto('task_dependencies')
+      .values({
+        org_id: access.orgId,
+        blocker_task_id: blockerId,
+        blocked_task_id: taskId,
+        created_by: access.userId,
+      })
+      .onConflict((conflict) => conflict.doNothing())
+      .executeTakeFirst();
+    if (added.numInsertedOrUpdatedRows) {
+      // By ID: the key of a task in a hidden project would tell readers of this history that it exists.
+      await announce(tx, access, place, 'task.blocker_added', 'blockers', { taskId: blockerId });
+    }
+    const task = await readTask(tx, access, place);
+    if (task.blockedBy.length > maxBlockers) {
+      throw new AppError('rule_violated', `A task can wait for ${maxBlockers} others`);
+    }
+    return task;
+  });
 }
 
 async function announce(

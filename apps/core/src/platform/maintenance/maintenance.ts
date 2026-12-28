@@ -33,7 +33,7 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
     relay: OutboxRelay,
     private readonly redis: Redis,
     private readonly logger: Logger,
-    extra: readonly MaintenanceTask[] = [],
+    { hasAssistant = false, extra = [] }: { hasAssistant?: boolean; extra?: readonly MaintenanceTask[] } = {},
   ) {
     this.tasks = {
       'republish-unprocessed-events': { schedule: '* * * * *', run: () => relay.republishUnprocessed() },
@@ -45,6 +45,12 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
         schedule: '5 * * * *',
         run: () => this.call(sql`app.request_due_reminders()`),
       },
+      'expire-ai-proposals': { schedule: '35 * * * *', run: () => this.call(sql`app.expire_ai_proposals()`) },
+      // Without an assistant nobody would do what these ask for.
+      ...(hasAssistant && {
+        'index-for-ai': { schedule: '*/5 * * * *', run: () => this.call(sql`app.request_ai_indexing()`) },
+        'check-ai-runs': { schedule: '*/5 * * * *', run: () => this.call(sql`app.request_ai_checks()`) },
+      }),
       'purge-soft-deleted': { schedule: '30 2 * * *', run: () => this.purgeSoftDeleted() },
       'purge-closed-organizations': { schedule: '50 2 * * *', run: () => this.purgeClosedOrganizations() },
       'apply-retention': { schedule: '10 3 * * *', run: () => this.applyRetention() },
@@ -164,14 +170,15 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
     return due.length;
   }
 
-  /** Audit entries by plan, then the months this emptied, then old sign-ins, invitations and notifications. */
+  /** Audit entries by plan, the months this emptied, then sign-ins, invitations, notifications and conversations. */
   private async applyRetention(): Promise<number> {
     const entries = await this.untilZero(sql`app.delete_expired_audit_logs(${purgeBatch})`);
     const months = await this.call(sql`app.drop_empty_audit_partitions()`);
     const signIns = await this.call(sql`app.drop_old_login_events()`);
     const invitations = await this.untilZero(sql`app.delete_old_invitations(${purgeBatch})`);
     const notifications = await this.untilZero(sql`app.delete_old_notifications(${purgeBatch})`);
-    return entries + months + signIns + invitations + notifications;
+    const conversations = await this.untilZero(sql`app.delete_old_conversations(${purgeBatch})`);
+    return entries + months + signIns + invitations + notifications + conversations;
   }
 
   /** One transaction per batch keeps locks short. */

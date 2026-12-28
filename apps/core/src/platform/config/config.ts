@@ -75,6 +75,18 @@ const payments = {
   STRIPE_API_URL: origin.optional(),
 };
 
+const assistant = {
+  /** Where the AI service answers, inside our own network. Without it the product works, but has no assistant. */
+  AI_URL: origin.optional(),
+  /** Proves to each side that the other is ours. One, or two separated by a comma while replacing it. */
+  AI_SERVICE_SECRETS: z
+    .string()
+    .regex(/^[\w+/=-]{32,200}(,[\w+/=-]{32,200})?$/)
+    .transform((list) => list.split(','))
+    .optional(),
+};
+export type AssistantConfig = z.infer<z.ZodObject<typeof assistant>>;
+
 /** What every process needs. */
 const base = {
   NODE_ENV: z.enum(['development', 'test', 'production']),
@@ -103,6 +115,7 @@ const shared = {
   WEB_URL: origin,
   ...storage,
   ...payments,
+  ...assistant,
 };
 
 interface PaymentConfig {
@@ -123,6 +136,13 @@ function checkPayments(config: PaymentConfig, context: z.RefinementCtx): void {
 function checkWebhooks(config: PaymentConfig, context: z.RefinementCtx): void {
   if (!config.STRIPE_SECRET_KEY !== !config.STRIPE_WEBHOOK_SECRETS) {
     context.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRETS'], message: 'set both or neither' });
+  }
+}
+
+function checkAssistant(config: AssistantConfig, context: z.RefinementCtx): void {
+  // The secret alone is fine: `pnpm setup:env` makes one before anyone decides to have an assistant.
+  if (config.AI_URL && !config.AI_SERVICE_SECRETS) {
+    context.addIssue({ code: 'custom', path: ['AI_SERVICE_SECRETS'], message: 'needed with AI_URL' });
   }
 }
 
@@ -165,6 +185,7 @@ const apiSchema = z
     STRIPE_AUTOMATIC_TAX: z.stringbool().default(false),
   })
   .superRefine(checkStorage)
+  .superRefine(checkAssistant)
   .superRefine(checkPayments)
   .superRefine(checkWebhooks);
 
@@ -182,6 +203,7 @@ const workerSchema = z
     NOTIFICATION_EMAIL_DELAY_SECONDS: z.coerce.number().int().min(0).max(3600).default(180),
   })
   .superRefine(checkStorage)
+  .superRefine(checkAssistant)
   .superRefine(checkPayments);
 
 /**

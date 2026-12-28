@@ -76,6 +76,16 @@ jobs:
         with: { persist-credentials: false }
       - run: sh db/test.sh
 
+  ai:
+    name: AI service
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: *checkout
+        with: { persist-credentials: false }
+      # No real model is asked, so no key is needed and nothing is paid.
+      - run: sh apps/ai/test.sh
+
   image:
     name: Container images
     runs-on: ubuntu-latest
@@ -100,10 +110,21 @@ jobs:
           load: true
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/ai
+          tags: saas-ai:local
+          load: true
+          cache-from: type=gha,scope=ai
+          cache-to: type=gha,mode=max,scope=ai
       - name: The images start and answer
         run: |
           node scripts/create-env.mjs
-          docker compose --env-file .env -f infra/compose/compose.yaml --profile app up -d --no-build
+          export AI_URL=http://ai:8000
+          dc="docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.demo.yaml --profile app --profile ai"
+          $dc build ai-demo
+          $dc up -d --no-build
+          $dc up -d --no-build --wait ai ai-worker
           for url in http://127.0.0.1:3000/v1/plans http://127.0.0.1:3002/health/ready http://127.0.0.1:3100/pricing; do
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors "$url"
           done
@@ -111,6 +132,8 @@ jobs:
         with: { image-ref: saas-core:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
       - uses: *trivy
         with: { image-ref: saas-web:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
+      - uses: *trivy
+        with: { image-ref: saas-ai:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
 
   secrets:
     name: Secret scan

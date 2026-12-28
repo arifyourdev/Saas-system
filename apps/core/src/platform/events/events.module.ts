@@ -67,7 +67,10 @@ export class EventsModule {
           provide: Maintenance,
           inject: [SystemDb, OutboxRelay, LOGGER, MAINTENANCE_TASKS],
           useFactory: (db: SystemDb, relay: OutboxRelay, logger: Logger, extra: MaintenanceTask[]) =>
-            new Maintenance(db, relay, connectBlockingRedis(config.REDIS_QUEUE_URL, logger), logger, extra),
+            new Maintenance(db, relay, connectBlockingRedis(config.REDIS_QUEUE_URL, logger), logger, {
+              hasAssistant: config.AI_URL !== undefined,
+              extra,
+            }),
         },
       ],
       exports: [EventQueues],

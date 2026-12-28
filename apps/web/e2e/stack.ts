@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { cpSync, openSync } from 'node:fs';
+import { cpSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -21,6 +21,7 @@ const secret = () => `e2e:${randomBytes(32).toString('base64')}`;
 const signingKey = () =>
   `e2e:${generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}`;
 
+const aiSecret = randomBytes(32).toString('base64');
 const environment = (): Record<string, string> => ({
   NODE_ENV: 'test',
   LOG_LEVEL: 'warn',
@@ -39,6 +40,8 @@ const environment = (): Record<string, string> => ({
   STORAGE_UPLOADS_BUCKET: 'saas-uploads',
   STORAGE_FILES_BUCKET: 'saas-files',
   SCANNER_URL: 'tcp://127.0.0.1:3311',
+  AI_URL: 'http://127.0.0.1:8001',
+  AI_SERVICE_SECRETS: aiSecret,
   APP_SECRET_KEYS: secret(),
   AUTH_SIGNING_KEYS: signingKey(),
   AUTH_KEYS_URL: `${urls.api}/.well-known/jwks.json`,
@@ -58,8 +61,22 @@ const environment = (): Record<string, string> => ({
 const compose = (...args: string[]) =>
   run(
     'docker',
-    ['compose', '-f', 'infra/compose/compose.yaml', '-f', 'infra/compose/compose.integration.yaml', ...args],
-    { cwd: root, env: { ...process.env, CORS_ORIGINS: `http://localhost:3100,${urls.web}` } },
+    [
+      'compose',
+      ...['compose.yaml', 'compose.integration.yaml', 'compose.demo.yaml'].flatMap((file) => [
+        '-f',
+        `infra/compose/${file}`,
+      ]),
+      ...['--profile', 'ai', ...args],
+    ],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        CORS_ORIGINS: `http://localhost:3100,${urls.web}`,
+        AI_SERVICE_SECRETS: aiSecret,
+      },
+    },
   );
 
 /** Everything the product consists of, as it runs in production, with data that lives in memory. */
@@ -79,10 +96,14 @@ export async function startStack({ dev = false } = {}): Promise<() => Promise<vo
     ],
   );
   await Promise.all([compose('run', '--rm', 'migrate'), compose('run', '--rm', 'storage-setup')]);
+  // The real AI service, with fixed rules in place of the model.
+  await compose('up', '-d', '--build', '--wait', 'ai', 'ai-worker', 'ai-demo');
 
   const env = environment();
   const children: ChildProcess[] = [];
   const start = (name: string, cwd: string, args: string[], extra: Record<string, string> = {}) => {
+    // Missing on a fresh checkout, and Playwright empties it at the start.
+    mkdirSync(join(web, 'test-results'), { recursive: true });
     const log = openSync(join(web, `test-results/${name}.log`), 'w');
     const child = spawn(process.execPath, args, {
       cwd,

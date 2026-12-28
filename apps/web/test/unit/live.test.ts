@@ -138,6 +138,20 @@ describe('Live', () => {
     expect(socket.opened).toBe(2);
   });
 
+  it('does not wait for a hanging attempt once the network is back', () => {
+    const { live, socket } = open();
+    live.networkBack();
+    expect(socket.opened).toBe(0);
+    live.enter(org);
+    socket.hear('connect');
+    live.networkBack();
+    expect(socket.connected).toBe(true);
+    expect(socket.opened).toBe(1);
+    socket.hear('disconnect', 'transport close');
+    live.networkBack();
+    expect(socket.opened).toBe(2);
+  });
+
   it('gets a new token when the old one is refused, and stops when there is none', async () => {
     const { live, socket, session } = open();
     live.enter(org);

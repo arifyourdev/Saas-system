@@ -161,7 +161,7 @@ describe('notifications', () => {
       task: null,
     },
     ...{ actor: null, commentId: null, fileId: null, status: null, dueDate: null, plan: null, endsAt: null },
-    metric: null,
+    ...{ metric: null, conversationId: null },
     ...more,
   });
   it('have a sentence and a page for every type', () => {

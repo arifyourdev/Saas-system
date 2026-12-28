@@ -83,134 +83,11 @@ export class Tasks {
   }
 
   async create(access: OrgAccess, projectId: string, input: CreateTask): Promise<TaskDetail> {
-    const { orgId, userId } = access;
-    return await explaining(rules, () =>
-      this.db.tenant(access, async (tx) => {
-        const mine = await requireInProject(tx, access, projectId, 'task.create');
-        if (input.assigneeUserId) {
-          if (!mine.has('task.assign')) throw new AppError('forbidden');
-          await requireAssignable(tx, orgId, projectId, input.assigneeUserId);
-        }
-        await lockBoard(tx, orgId, projectId);
-        const status = input.statusId
-          ? await readStatus(tx, orgId, projectId, input.statusId)
-          : (await readStatuses(tx, orgId, projectId))[0];
-        if (!status) throw new AppError('invalid_reference', 'That status does not exist in this project');
-        if (input.parentId) await requireParent(tx, orgId, projectId, input.parentId);
-
-        const { last_task_number: number } = await tx
-          .updateTable('project_counters')
-          .set((eb) => ({ last_task_number: eb('last_task_number', '+', 1) }))
-          .where('org_id', '=', orgId)
-          .where('project_id', '=', projectId)
-          .returning('last_task_number')
-          .executeTakeFirstOrThrow();
-        const { id, version } = await tx
-          .insertInto('tasks')
-          .values({
-            org_id: orgId,
-            project_id: projectId,
-            number,
-            parent_id: input.parentId,
-            title: input.title,
-            description: input.description,
-            status_id: status.id,
-            priority: taskPriorities.indexOf(input.priority),
-            milestone_id: input.milestoneId,
-            assignee_user_id: input.assigneeUserId,
-            rank: rankBetween(await lastRank(tx, orgId, projectId, status.id), null),
-            estimate: input.estimate,
-            start_date: input.startDate,
-            due_date: input.dueDate,
-            completed_at: isClosed(status.category) ? sql<Date>`now()` : null,
-            created_by: userId,
-          })
-          .returning(['id', 'version'])
-          .executeTakeFirstOrThrow();
-        const labelIds = [...new Set(input.labelIds)];
-        if (labelIds.length > 0) {
-          await tx
-            .insertInto('task_labels')
-            .values(labelIds.map((labelId) => ({ org_id: orgId, task_id: id, label_id: labelId })))
-            .execute();
-        }
-        await watch(tx, orgId, id, [userId, ...(input.assigneeUserId ? [input.assigneeUserId] : [])]);
-        await recordActivity(tx, {
-          orgId,
-          projectId,
-          taskId: id,
-          actorUserId: userId,
-          action: 'task.created',
-        });
-        await appendEvent(tx, {
-          type: 'task.created',
-          orgId,
-          aggregateId: id,
-          aggregateVersion: version,
-          payload: { projectId, assigneeUserId: input.assigneeUserId, actorUserId: userId },
-        });
-        return await readTask(tx, access, { id, projectId });
-      }),
-    );
+    return await this.db.tenant(access, (tx) => createTask(tx, access, projectId, input));
   }
 
   async update(access: OrgAccess, taskId: string, version: number, input: UpdateTask): Promise<TaskDetail> {
-    const { orgId, userId } = access;
-    return await explaining(rules, () =>
-      this.db.tenant(access, async (tx) => {
-        const { assigneeUserId, ...rest } = input;
-        const assigns = assigneeUserId !== undefined;
-        const edits = !assigns || Object.values(rest).some((value) => value !== undefined);
-        const place = await requireInTask(tx, access, taskId, edits ? 'task.update' : 'task.assign');
-        if (assigns && edits) await requireInProject(tx, access, place.projectId, 'task.assign');
-
-        const before = await readFields(tx, orgId, taskId);
-        if (before.version !== version) throw new AppError('version_conflict');
-        const after = { ...before.fields, ...definedOnly(input) };
-        const changes = differences(before.fields, after);
-        if (Object.keys(changes).length === 0) return await readTask(tx, access, place);
-        if (assigneeUserId && changes['assigneeUserId']) {
-          await requireAssignable(tx, orgId, place.projectId, assigneeUserId);
-          await watch(tx, orgId, taskId, [assigneeUserId]);
-        }
-        await tx
-          .updateTable('tasks')
-          .set({
-            title: after.title,
-            description: after.description,
-            priority: taskPriorities.indexOf(after.priority),
-            assignee_user_id: after.assigneeUserId,
-            milestone_id: after.milestoneId,
-            estimate: after.estimate,
-            start_date: after.startDate,
-            due_date: after.dueDate,
-          })
-          .where('org_id', '=', orgId)
-          .where('id', '=', taskId)
-          .execute();
-        await recordActivity(tx, {
-          orgId,
-          projectId: place.projectId,
-          taskId,
-          actorUserId: userId,
-          action: 'task.updated',
-          changes,
-        });
-        await appendEvent(tx, {
-          type: 'task.updated',
-          orgId,
-          aggregateId: taskId,
-          aggregateVersion: version + 1,
-          payload: {
-            projectId: place.projectId,
-            changed: Object.keys(changes),
-            ...(changes['assigneeUserId'] && { assigneeUserId: after.assigneeUserId }),
-            actorUserId: userId,
-          },
-        });
-        return await readTask(tx, access, place);
-      }),
-    );
+    return await this.db.tenant(access, (tx) => updateTask(tx, access, taskId, version, input));
   }
 
   /** Takes its subtasks along. An operator can bring them back for 30 days. */
@@ -250,6 +127,152 @@ export class Tasks {
       );
     });
   }
+}
+
+/** How a change came about, for the history of the task. */
+export type By = 'user' | 'ai';
+
+/** Adds a task in a transaction that can hold more. `by` is ai when someone accepted what the assistant suggested. */
+export async function createTask(
+  tx: TenantTx,
+  access: OrgAccess,
+  projectId: string,
+  input: CreateTask,
+  by: By = 'user',
+): Promise<TaskDetail> {
+  const { orgId, userId } = access;
+  return await explaining(rules, async () => {
+    const mine = await requireInProject(tx, access, projectId, 'task.create');
+    if (input.assigneeUserId) {
+      if (!mine.has('task.assign')) throw new AppError('forbidden');
+      await requireAssignable(tx, orgId, projectId, input.assigneeUserId);
+    }
+    await lockBoard(tx, orgId, projectId);
+    const status = input.statusId
+      ? await readStatus(tx, orgId, projectId, input.statusId)
+      : (await readStatuses(tx, orgId, projectId))[0];
+    if (!status) throw new AppError('invalid_reference', 'That status does not exist in this project');
+    if (input.parentId) await requireParent(tx, orgId, projectId, input.parentId);
+
+    const { last_task_number: number } = await tx
+      .updateTable('project_counters')
+      .set((eb) => ({ last_task_number: eb('last_task_number', '+', 1) }))
+      .where('org_id', '=', orgId)
+      .where('project_id', '=', projectId)
+      .returning('last_task_number')
+      .executeTakeFirstOrThrow();
+    const { id, version } = await tx
+      .insertInto('tasks')
+      .values({
+        org_id: orgId,
+        project_id: projectId,
+        number,
+        parent_id: input.parentId,
+        title: input.title,
+        description: input.description,
+        status_id: status.id,
+        priority: taskPriorities.indexOf(input.priority),
+        milestone_id: input.milestoneId,
+        assignee_user_id: input.assigneeUserId,
+        rank: rankBetween(await lastRank(tx, orgId, projectId, status.id), null),
+        estimate: input.estimate,
+        start_date: input.startDate,
+        due_date: input.dueDate,
+        completed_at: isClosed(status.category) ? sql<Date>`now()` : null,
+        created_by: userId,
+      })
+      .returning(['id', 'version'])
+      .executeTakeFirstOrThrow();
+    const labelIds = [...new Set(input.labelIds)];
+    if (labelIds.length > 0) {
+      await tx
+        .insertInto('task_labels')
+        .values(labelIds.map((labelId) => ({ org_id: orgId, task_id: id, label_id: labelId })))
+        .execute();
+    }
+    await watch(tx, orgId, id, [userId, ...(input.assigneeUserId ? [input.assigneeUserId] : [])]);
+    await recordActivity(tx, {
+      orgId,
+      projectId,
+      taskId: id,
+      actorUserId: userId,
+      by,
+      action: 'task.created',
+    });
+    await appendEvent(tx, {
+      type: 'task.created',
+      orgId,
+      aggregateId: id,
+      aggregateVersion: version,
+      payload: { projectId, assigneeUserId: input.assigneeUserId, actorUserId: userId },
+    });
+    return await readTask(tx, access, { id, projectId });
+  });
+}
+
+export async function updateTask(
+  tx: TenantTx,
+  access: OrgAccess,
+  taskId: string,
+  version: number,
+  input: UpdateTask,
+  by: By = 'user',
+): Promise<TaskDetail> {
+  const { orgId, userId } = access;
+  return await explaining(rules, async () => {
+    const { assigneeUserId, ...rest } = input;
+    const assigns = assigneeUserId !== undefined;
+    const edits = !assigns || Object.values(rest).some((value) => value !== undefined);
+    const place = await requireInTask(tx, access, taskId, edits ? 'task.update' : 'task.assign');
+    if (assigns && edits) await requireInProject(tx, access, place.projectId, 'task.assign');
+
+    const before = await readFields(tx, orgId, taskId);
+    if (before.version !== version) throw new AppError('version_conflict');
+    const after = { ...before.fields, ...definedOnly(input) };
+    const changes = differences(before.fields, after);
+    if (Object.keys(changes).length === 0) return await readTask(tx, access, place);
+    if (assigneeUserId && changes['assigneeUserId']) {
+      await requireAssignable(tx, orgId, place.projectId, assigneeUserId);
+      await watch(tx, orgId, taskId, [assigneeUserId]);
+    }
+    await tx
+      .updateTable('tasks')
+      .set({
+        title: after.title,
+        description: after.description,
+        priority: taskPriorities.indexOf(after.priority),
+        assignee_user_id: after.assigneeUserId,
+        milestone_id: after.milestoneId,
+        estimate: after.estimate,
+        start_date: after.startDate,
+        due_date: after.dueDate,
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', taskId)
+      .execute();
+    await recordActivity(tx, {
+      orgId,
+      projectId: place.projectId,
+      taskId,
+      actorUserId: userId,
+      by,
+      action: 'task.updated',
+      changes,
+    });
+    await appendEvent(tx, {
+      type: 'task.updated',
+      orgId,
+      aggregateId: taskId,
+      aggregateVersion: version + 1,
+      payload: {
+        projectId: place.projectId,
+        changed: Object.keys(changes),
+        ...(changes['assigneeUserId'] && { assigneeUserId: after.assigneeUserId }),
+        actorUserId: userId,
+      },
+    });
+    return await readTask(tx, access, place);
+  });
 }
 
 /** Work goes only to people who can open it. */

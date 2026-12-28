@@ -17,7 +17,11 @@ export const organizationSchema = z
     name: z.string(),
     preferences: preferencesSchema,
     security: z.object({ requireMfa: z.boolean(), individualAnalyticsEnabled: z.boolean() }),
-    ai: z.object({ enabled: z.boolean() }),
+    ai: z.object({
+      enabled: z.boolean(),
+      /** The most credits that one person may use in a month. null means no limit of their own. */
+      memberCreditsPerMonth: z.number().int().nullable(),
+    }),
     version: z.number().int(),
   })
   .meta({ id: 'Organization' });
@@ -57,7 +61,10 @@ export const updateSecuritySchema = z.strictObject({
   requireMfa: z.boolean().optional(),
   individualAnalyticsEnabled: z.boolean().optional(),
 });
-export const updateAiSettingsSchema = z.strictObject({ enabled: z.boolean() });
+export const updateAiSettingsSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  memberCreditsPerMonth: z.number().int().min(1).max(1_000_000).nullable().optional(),
+});
 
 function isTimezone(value: string): boolean {
   try {

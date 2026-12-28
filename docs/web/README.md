@@ -1,7 +1,7 @@
 # Web app
 
 Milestone 11, built before Milestone 10. Everything that the API can do so far now has a page: sign-in, organizations,
-members, projects, boards, tasks, files, live updates, notifications, settings and billing. The AI pages follow with the AI.
+members, projects, boards, tasks, files, live updates, notifications, settings and billing. The pages of the [assistant](../ai/README.md) came with Milestone 10.
 
 ## Try it
 
@@ -63,7 +63,8 @@ apps/web/
 | `.../tasks`, `.../tasks/{taskId}` | Tasks of all projects, with search and filters; one task |
 | `.../projects`, `.../projects/{projectId}/...` | `board`, `list`, `milestones`, `people`, `settings` |
 | `.../members`, `.../teams`, `.../notifications` | People, invitations, teams, news |
-| `.../settings/...` | `general`, `security`, `roles`, `labels`, `notifications`, `billing`, `audit` |
+| `.../assistant`, `.../assistant/{conversationId}` | Questions, answers, and suggestions to accept |
+| `.../settings/...` | `general`, `security`, `roles`, `labels`, `notifications`, `assistant`, `billing`, `audit` |
 | `/account/...` | Name, colours, password, two-step sign-in, sessions |
 
 `?task={taskId}` opens a task beside a board or list. Filters are in the address too, so a view can be sent to someone.
@@ -111,6 +112,7 @@ when the person presses the button again themselves.
 
 **Live hints only say what to read again.** One table, `live/stale.ts`, lists what each hint makes out of date. The first change shows at
 once; those that follow are read together, every 2.5 seconds at most. A hint about your own change is ignored.
+When the browser says that the network is back, the page connects again at once and reads what it missed.
 Where a network blocks WebSockets, a page that someone looks at reads again about once a minute, and says that live updates are paused.
 
 **What someone typed is kept.** Comments and descriptions that were not sent survive a reload or a wrong click, for that tab. They are
@@ -233,7 +235,7 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 ## Known limits
 
 - **Buying a plan was not tried with the real Stripe.** The pages were tested with invented answers.
-- Two switches of the API have no page yet, because nothing uses them: AI on or off, and statistics about individuals.
+- One switch of the API has no page yet, because nothing uses it: statistics about individuals.
 - **Reports and statistics have no pages and belong to no milestone**, although the brief asks for them. The tables exist. It needs a
   decision.
 - Tested in Chrome and Chromium only, not in Firefox or Safari.

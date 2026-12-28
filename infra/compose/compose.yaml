@@ -1,5 +1,6 @@
 # Local development environment. Passwords are local-only defaults; override them in .env.
-# `up` starts databases only. Add `--profile app` to run the built images of the application too.
+# `up` starts databases only. Add `--profile app` to run the built images of the application too, and `--profile ai` for
+# the assistant, which needs keys for the model and the embeddings. compose.demo.yaml replaces both by fixed rules.
 name: saas
 
 x-db-passwords: &db-passwords
@@ -163,6 +164,9 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRETS: ${STRIPE_WEBHOOK_SECRETS:-}
       STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
+      # Without the first, the product says that it has no assistant.
+      AI_URL: ${AI_URL:+http://ai:8000}
+      AI_SERVICE_SECRETS: ${AI_URL:+${AI_SERVICE_SECRETS:-}}
     ports: ['127.0.0.1:${API_PORT:-3000}:3000']
     depends_on: &core-needs
       migrate: { condition: service_completed_successfully }
@@ -210,6 +214,64 @@ services:
       migrate: { condition: service_completed_successfully }
       pgbouncer: { condition: service_started }
       redis-cache: { condition: service_healthy }
+
+  ai:
+    profiles: [ai]
+    build: &ai-build { context: ../../apps/ai, target: service }
+    image: saas-ai:local
+    environment:
+      &ai-env # The only role it has. It sees conversations and the search index, and nothing of projects, people or payments.
+      DATABASE_URL_AI: postgres://app_ai:${APP_AI_PASSWORD:-local-ai}@pgbouncer:6432/saas
+      CORE_URL: ${AI_CORE_URL:-http://api:3000}
+      AI_SERVICE_SECRETS: ${AI_SERVICE_SECRETS:-}
+      AI_MODEL: ${AI_MODEL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      AI_WORKER_CONCURRENCY: ${AI_WORKER_CONCURRENCY:-}
+      AI_RUNS_PER_ORGANIZATION: ${AI_RUNS_PER_ORGANIZATION:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    # It reads files that anyone may have uploaded, so it gets as little as possible.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1500m
+    ports: ['127.0.0.1:${AI_PORT:-8000}:8000']
+    # For a core that runs on the computer itself, with AI_CORE_URL.
+    extra_hosts: &ai-hosts ['host.docker.internal:host-gateway']
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          'import urllib.request as r; r.urlopen("http://127.0.0.1:8000/health/ready", timeout=3)',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on: &ai-needs
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }
+
+  ai-worker:
+    profiles: [ai]
+    build: *ai-build
+    image: saas-ai:local
+    command: [python, -m, saas_ai.worker]
+    environment: *ai-env
+    extra_hosts: *ai-hosts
+    read_only: true
+    tmpfs: ['/tmp:size=1m']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1g
+    # Runs that are nearly done are finished first.
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD-SHELL, 'test -n "$$(find /tmp/worker-alive -mmin -1)"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on: *ai-needs
 
   web:
     profiles: [app]

@@ -27,6 +27,12 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AiIndexing {
+  finished_at: Timestamp | null;
+  org_id: string;
+  started_at: Generated<Timestamp>;
+}
+
 export interface AiProposals {
   changes: Json;
   created_at: Generated<Timestamp>;
@@ -35,11 +41,39 @@ export interface AiProposals {
   expires_at: Generated<Timestamp>;
   id: Generated<string>;
   org_id: string;
+  /**
+   * What was changed, once someone accepted it.
+   */
+  outcome: Json | null;
   project_id: string;
+  /**
+   * The tool call that made it, so that a repeated call finds it instead of making another.
+   */
+  request_key: string;
   requested_by: string;
   run_id: string;
   status: Generated<string>;
+  summary: Generated<string>;
   updated_at: Generated<Timestamp>;
+  version: Generated<number>;
+}
+
+export interface AiRequests {
+  conversation_id: string;
+  cost_micros: Generated<Int8>;
+  created_at: Generated<Timestamp>;
+  error_code: string | null;
+  feature: string;
+  finished_at: Timestamp | null;
+  id: Generated<string>;
+  month: Generated<Timestamp>;
+  org_id: string;
+  project_id: string | null;
+  reserved_credits: number;
+  status: Generated<string>;
+  updated_at: Generated<Timestamp>;
+  used_credits: number | null;
+  user_id: string;
   version: Generated<number>;
 }
 
@@ -80,7 +114,7 @@ export interface AuditLogs {
 export interface BillingCustomers {
   billing_email: string;
   /**
-   * For a few days after this, the nightly check looks for a purchase whose webhook never arrived.
+   * For a few days after this, the check for lost webhooks looks for a purchase whose webhook never arrived.
    */
   checkout_started_at: Timestamp | null;
   created_at: Generated<Timestamp>;
@@ -378,6 +412,10 @@ export interface OrganizationMembers {
 
 export interface Organizations {
   ai_enabled: Generated<boolean>;
+  /**
+   * The most one person may use of the credits of all. No limit when empty.
+   */
+  ai_member_credits_per_month: number | null;
   cluster_key: Generated<string>;
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
@@ -708,7 +746,9 @@ export interface WorkflowStatuses {
 }
 
 export interface DB {
+  ai_indexing: AiIndexing;
   ai_proposals: AiProposals;
+  ai_requests: AiRequests;
   attachments: Attachments;
   audit_logs: AuditLogs;
   billing_customers: BillingCustomers;

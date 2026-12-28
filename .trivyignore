@@ -1,0 +1,4 @@
+# Known vulnerabilities that do not apply to our images. Each needs a reason and a date on which to look again.
+
+# In setuptools.package_index. pip brings an old setuptools along but not that module, and nothing here runs pip.
+CVE-2025-47273 exp:2027-06-30

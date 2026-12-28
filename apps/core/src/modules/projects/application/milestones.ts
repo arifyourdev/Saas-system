@@ -28,22 +28,7 @@ export class Milestones {
   }
 
   async create(access: OrgAccess, projectId: string, input: CreateMilestone): Promise<Milestone> {
-    return await this.db.tenant(access, async (tx) => {
-      await requireInProject(tx, access, projectId, 'milestone.manage');
-      const { id } = await tx
-        .insertInto('milestones')
-        .values({
-          org_id: access.orgId,
-          project_id: projectId,
-          name: input.name,
-          description: input.description,
-          due_date: input.dueDate,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      await announce(tx, access, projectId, 'milestone.created', id);
-      return await readMilestone(tx, access.orgId, projectId, id);
-    });
+    return await this.db.tenant(access, (tx) => createMilestone(tx, access, projectId, input));
   }
 
   async update(
@@ -90,6 +75,29 @@ export class Milestones {
       await announce(tx, access, projectId, 'milestone.deleted', milestoneId);
     });
   }
+}
+
+/** In a transaction that can hold more. */
+export async function createMilestone(
+  tx: TenantTx,
+  access: OrgAccess,
+  projectId: string,
+  input: CreateMilestone,
+): Promise<Milestone> {
+  await requireInProject(tx, access, projectId, 'milestone.manage');
+  const { id } = await tx
+    .insertInto('milestones')
+    .values({
+      org_id: access.orgId,
+      project_id: projectId,
+      name: input.name,
+      description: input.description,
+      due_date: input.dueDate,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  await announce(tx, access, projectId, 'milestone.created', id);
+  return await readMilestone(tx, access.orgId, projectId, id);
 }
 
 const announce = (tx: TenantTx, access: OrgAccess, projectId: string, type: string, milestoneId: string) =>

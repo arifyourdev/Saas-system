@@ -12,6 +12,7 @@
 | 8. Live updates, notifications and audit log | Approved 2026-12-28: [guide](realtime/README.md) |
 | 9. Subscriptions and billing | Approved 2026-12-28: [guide](billing/README.md) |
 | 11. Web app, before Milestone 10 | Approved 2026-12-28: [guide](web/README.md) |
+| 10. AI assistant | Ready for review: [guide](ai/README.md) |
 
 ## Read in this order
 
@@ -38,7 +39,7 @@
 | [0008](adr/0008-sessions-and-tokens.md) | Short access tokens, rotating refresh tokens, server-side sessions |
 | [0009](adr/0009-authorization.md) | Scoped RBAC with permissions as code |
 | [0010](adr/0010-ai-service.md) | Separate AI service that owns its agent loop |
-| [0011](adr/0011-vector-search.md) | pgvector, with Voyage embeddings |
+| [0011](adr/0011-vector-search.md) | Vectors in PostgreSQL, with exact search |
 | [0012](adr/0012-aws-runtime-and-edge.md) | ECS Fargate behind CloudFront and an ALB; where Nginx fits |
 | [0013](adr/0013-frontend.md) | Next.js, TanStack Query for server state, Zustand for UI state |
 | [0014](adr/0014-http-layer.md) | Fastify, with one Zod schema for each request and response |
@@ -47,6 +48,8 @@
 | [0017](adr/0017-file-storage-and-scanning.md) | Files go straight to S3 and are scanned before anyone can download them |
 | [0018](adr/0018-payments-stripe-authoritative.md) | Stripe decides who pays, and we copy its state |
 | [0019](adr/0019-browser-talks-to-the-api.md) | The browser talks to the API, and the web server holds no session |
+| [0020](adr/0020-core-starts-runs-and-makes-changes.md) | The core starts every AI run and makes every change |
+| [0021](adr/0021-openai.md) | OpenAI for the model and the vectors |
 
 ## Evidence
 

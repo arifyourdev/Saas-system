@@ -78,6 +78,12 @@ function createServices(config: PublicConfig): Services {
     },
   });
 
+  if (inBrowser) {
+    window.addEventListener('online', () => {
+      live.networkBack();
+    });
+  }
+
   let userId: string | null = null;
   session.subscribe(() => {
     const state = session.state();
