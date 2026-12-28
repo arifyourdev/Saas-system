@@ -297,6 +297,9 @@ describe('retrying a POST', () => {
     const [done, lost, key, second] = [body(), body(), randomUUID(), randomUUID()];
     await create(done, key);
     await change(key, 'response_status = NULL, response_body = NULL'); // died between commit and saving the answer
+    // At first it looks like an attempt that is just about to save its answer.
+    expect((await create(done, key)).body.code).toBe('request_in_progress');
+    await change(key, `applied_at = now() - interval '6 seconds'`);
     expect((await create(done, key)).body.code).toBe('already_applied');
     await change(key, `created_at = now() - interval '2 minutes'`);
     expect((await create(done, key)).body.code).toBe('already_applied');

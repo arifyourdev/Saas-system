@@ -65,17 +65,32 @@ const storage = {
 };
 export type StorageConfig = z.infer<z.ZodObject<typeof storage>>;
 
-const shared = {
+/** What every process needs. */
+const base = {
   NODE_ENV: z.enum(['development', 'test', 'production']),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
   DATABASE_URL_CORE: postgresUrl,
+  /** Connections to PgBouncer held by one process. PgBouncer decides how many reach PostgreSQL. */
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  /** Cache, limits, presence and live updates: everything that may be lost. */
+  REDIS_CACHE_URL: redisUrl,
+};
+
+/** Browser origins, separated by commas. */
+const origins = z
+  .string()
+  .default('')
+  .transform((list) => list.split(',').filter(Boolean))
+  // A wildcard here would let any website call the API as a signed-in user.
+  .pipe(z.array(origin));
+
+const shared = {
+  ...base,
   DATABASE_URL_IDENTITY: postgresUrl,
   /** Encrypts MFA secrets and signs links and cookies. */
   APP_SECRET_KEYS: keyList,
   /** Where people use the product. Emails and OAuth sign-in lead back here. */
   WEB_URL: origin,
-  /** Connections to PgBouncer held by one process. PgBouncer decides how many reach PostgreSQL. */
-  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
   ...storage,
 };
 
@@ -94,7 +109,6 @@ const apiSchema = z
   .object({
     ...shared,
     PORT: port.default(3000),
-    REDIS_CACHE_URL: redisUrl,
     /** Signs access tokens. Only the API holds these; other services verify with the public keys. */
     AUTH_SIGNING_KEYS: signingKeys,
     /** Public address of this API, used as the token issuer and for OAuth callbacks. */
@@ -108,12 +122,7 @@ const apiSchema = z
     /** For each signed-in person. The limit of an organization comes from its plan. */
     USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-    CORS_ORIGINS: z
-      .string()
-      .default('')
-      .transform((list) => list.split(',').filter(Boolean))
-      // A wildcard here would let any website call the API as a signed-in user.
-      .pipe(z.array(origin)),
+    CORS_ORIGINS: origins,
   })
   .superRefine(checkStorage);
 
@@ -127,14 +136,32 @@ const workerSchema = z
     MAIL_FROM: z.string().min(3),
     /** ClamAV, such as tcp://clamav:3310. */
     SCANNER_URL: z.url({ protocol: /^tcp$/ }),
+    /** How long a notification can be read in the product before it is sent by email. */
+    NOTIFICATION_EMAIL_DELAY_SECONDS: z.coerce.number().int().min(0).max(3600).default(180),
   })
   .superRefine(checkStorage);
 
+/**
+ * Keeps thousands of connections from browsers open, so it holds as little as possible: no signing key, no
+ * encryption key, no identity database, no files and no queue.
+ */
+const realtimeSchema = z.object({
+  ...base,
+  REALTIME_PORT: port.default(3002),
+  CORS_ORIGINS: origins,
+  /** The issuer that access tokens must name. */
+  API_URL: origin,
+  /** Where the API publishes the public keys that verify access tokens. */
+  AUTH_KEYS_URL: z.url({ protocol: /^https?$/ }),
+});
+
 export type ApiConfig = z.infer<typeof apiSchema>;
 export type WorkerConfig = z.infer<typeof workerSchema>;
+export type RealtimeConfig = z.infer<typeof realtimeSchema>;
 
 export const loadApiConfig = (env: NodeJS.ProcessEnv): ApiConfig => parse(apiSchema, env);
 export const loadWorkerConfig = (env: NodeJS.ProcessEnv): WorkerConfig => parse(workerSchema, env);
+export const loadRealtimeConfig = (env: NodeJS.ProcessEnv): RealtimeConfig => parse(realtimeSchema, env);
 
 /** Fails at startup, naming every bad variable but never its value: these include passwords. */
 function parse<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.infer<T> {

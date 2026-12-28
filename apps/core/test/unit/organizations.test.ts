@@ -1,7 +1,7 @@
 import { createOrganizationSchema } from '@saas/contracts';
 import { expect, test } from 'vitest';
 
-import { plainName } from '../../src/modules/organizations/domain/plain-name.js';
+import { plainName } from '../../src/platform/email/plain-name.js';
 import { slugFrom } from '../../src/modules/organizations/domain/slug.js';
 import { containing } from '../../src/platform/http/page.js';
 

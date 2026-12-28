@@ -9,7 +9,7 @@ Everything here is arithmetic from stated assumptions. Milestone 12 replaces it 
 | Average requests | 2,000 concurrent users, one request every 10 seconds | 200 per second |
 | Design peak | 3 times average | **600 per second** |
 | Writes at peak | 10% | 60 per second |
-| Live messages at peak | 60 writes, 8 people viewing each project | 480 per second |
+| Live messages at peak | 60 writes, 8 people viewing each project | 480 per second. [Measured in Milestone 8](../realtime/README.md#speed) |
 | WebSocket connections | 2,000 users, 1.3 tabs | 2,600 |
 | Busy database connections | 600 per second at 15 ms per transaction | 9 (30 if transactions take 50 ms) |
 | Activity and audit growth | 10,000 users, 30 writes a day, 22 days, 1 KB each | 6.6 GB per month |

@@ -15,6 +15,10 @@ const jobOptions: JobsOptions = {
   removeOnFail: { age: 14 * day },
 };
 
+/** How long an organization's line is counted before it starts at one again. */
+const lineSeconds = 60;
+const lastPlace = 2_097_152; // the lowest priority that BullMQ knows
+
 /** One queue per consumer, so a slow or failing consumer delays nobody else. */
 export class EventQueues implements OnApplicationShutdown {
   readonly #queues: Map<AnyConsumer, Queue>;
@@ -38,13 +42,35 @@ export class EventQueues implements OnApplicationShutdown {
     if (wanted.length === 0) return;
     // BullMQ would wait for the connection, while the relay's transaction holds its rows locked.
     if (this.redis.status !== 'ready') throw new Error('Queue Redis is not connected');
+    const places = await this.takePlaces(consumer, wanted);
     await this.#queues.get(consumer)?.addBulk(
-      wanted.map((event) => ({
+      wanted.map((event, index) => ({
         name: event.type,
         data: event,
-        opts: { ...this.options, jobId: event.id },
+        opts: {
+          ...this.options,
+          jobId: event.id,
+          delay: (consumer.delaySeconds ?? 0) * 1000,
+          priority: places[index] ?? lastPlace,
+        },
       })),
     );
+  }
+
+  /**
+   * Gives each event its place in the line of its own organization, and that place is its priority. The first
+   * event of one organization then goes before the second of another, even if that one has thousands waiting.
+   */
+  private async takePlaces(consumer: AnyConsumer, events: DomainEvent[]): Promise<number[]> {
+    const lines = events.map(({ orgId }) => `line:${consumer.name}:${orgId ?? 'none'}`);
+    const commands = this.redis.pipeline();
+    for (const line of lines) commands.incr(line).expire(line, lineSeconds, 'NX');
+    const results = (await commands.exec()) ?? [];
+    return lines.map((_line, index) => {
+      const [error, place] = results[index * 2] ?? [];
+      if (error) throw error;
+      return Math.min(Number(place), lastPlace);
+    });
   }
 
   async ping(): Promise<void> {

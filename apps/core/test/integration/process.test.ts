@@ -74,13 +74,15 @@ test('wrong configuration stops the program at once, without printing secrets', 
 });
 
 // Windows has no SIGTERM. CI runs this on Linux.
-test.skipIf(process.platform === 'win32').each(['main-api', 'main-worker'])(
+test.skipIf(process.platform === 'win32').each(['main-api', 'main-worker', 'main-realtime'])(
   '%s stops cleanly when asked',
   async (entry) => {
     const { child, output } = start(entry, {
       ...baseEnv,
       PORT: '3988',
       WORKER_PORT: '3989',
+      REALTIME_PORT: '3990',
+      AUTH_KEYS_URL: 'http://127.0.0.1:3988/.well-known/jwks.json',
       DATABASE_URL_CORE: urls.core,
       DATABASE_URL_SYSTEM: urls.system,
       REDIS_CACHE_URL: urls.cache,

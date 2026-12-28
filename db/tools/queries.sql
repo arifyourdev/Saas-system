@@ -23,6 +23,8 @@ FROM hot, (VALUES
   (6, 'Permissions of a member', 'role_permissions_pkey',
    'SELECT permission_key FROM core.role_permissions WHERE role_id = :role'),
   (7, 'Everything assigned to someone', 'tasks_assigned_idx',
-   'SELECT id, number, title FROM core.tasks WHERE assignee_user_id = :usr AND deleted_at IS NULL ORDER BY id DESC LIMIT 50')
+   'SELECT id, number, title FROM core.tasks WHERE assignee_user_id = :usr AND deleted_at IS NULL ORDER BY id DESC LIMIT 50'),
+  (8, 'Newest notifications', 'notifications_feed_idx',
+   'SELECT id, type, task_id FROM core.notifications WHERE recipient_user_id = :usr ORDER BY id DESC LIMIT 50')
 ) q (n, name, index_name, sql);
 GRANT SELECT ON hot, key_queries TO app_core;

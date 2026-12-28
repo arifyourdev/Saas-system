@@ -327,13 +327,28 @@ export interface NotificationPreferences {
 }
 
 export interface Notifications {
+  actor_user_id: string | null;
   created_at: Generated<Timestamp>;
+  /**
+   * The rest: IDs, and a status by its name at that moment. No text that people wrote.
+   */
   data: Generated<Json>;
   dedupe_key: string;
+  email: Generated<boolean>;
+  /**
+   * The event whose email includes this one. Set before sending, so two jobs never send the same notification.
+   */
+  email_event_id: string | null;
   id: Generated<string>;
+  /**
+   * False for someone who only wants the email.
+   */
+  in_app: Generated<boolean>;
   org_id: string;
+  project_id: string | null;
   read_at: Timestamp | null;
   recipient_user_id: string;
+  task_id: string | null;
   type: string;
 }
 

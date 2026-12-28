@@ -59,6 +59,8 @@ interface Consumer {
   /** Names the queue and the record of processed events. Renaming it makes every recent event run again. */
   readonly name: string;
   readonly eventTypes: readonly string[];
+  /** Waits this long before the first attempt, for work that may turn out to be unnecessary. */
+  readonly delaySeconds?: number;
 }
 
 /** Changes our own data. */

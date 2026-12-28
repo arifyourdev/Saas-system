@@ -191,6 +191,22 @@ const matrix: { route: string; allowed: OrgRole[]; body?: () => object; ends?: t
     body: () => ({ name: randomUUID(), color: '#112233' }),
   },
   { route: 'DELETE /v1/orgs/{orgId}/labels/{labelId}', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/audit-log', allowed: managers },
+  { route: 'GET /v1/orgs/{orgId}/notifications', allowed: all },
+  { route: 'GET /v1/orgs/{orgId}/notifications/unread-count', allowed: all },
+  {
+    route: 'POST /v1/orgs/{orgId}/notifications/read-all',
+    allowed: all,
+    body: () => ({ upTo: randomUUID() }),
+  },
+  { route: 'PUT /v1/orgs/{orgId}/notifications/{notificationId}/read', allowed: all },
+  { route: 'DELETE /v1/orgs/{orgId}/notifications/{notificationId}/read', allowed: all },
+  { route: 'GET /v1/orgs/{orgId}/notification-preferences', allowed: all },
+  {
+    route: 'PUT /v1/orgs/{orgId}/notification-preferences/{type}',
+    allowed: all,
+    body: () => ({ inApp: true, email: true }),
+  },
 ];
 
 const documentedRoutes = (): string[] =>
@@ -201,8 +217,9 @@ const documentedRoutes = (): string[] =>
         .filter((key) => ['get', 'post', 'put', 'patch', 'delete'].includes(key))
         .map((method) => `${method.toUpperCase()} ${path}`),
     );
-const call = (b: Browser, route: string, ids: Record<string, string>, body?: object) => {
+const call = (b: Browser, route: string, given: Record<string, string>, body?: object) => {
   const [method = '', path = ''] = route.split(' ');
+  const ids: Record<string, string> = { type: 'task.assigned', ...given }; // the only one that is not an ID
   const url = path.replace(/\{(\w+)\}/g, (_, name: string) => ids[name] ?? randomUUID());
   return b.send(method as Method, url, body, { 'if-match': '"1"' });
 };
@@ -285,12 +302,20 @@ describe('another organization', () => {
       statusId: await make(`/projects/${projectId}/statuses`, { name: 'Theirs', category: 'todo' }),
       commentId: await make(`/tasks/${taskId}/comments`, { body: 'Theirs' }),
       attachmentId: randomUUID(),
+      notificationId:
+        (
+          await admin.query<{ id: string }>(
+            `INSERT INTO core.notifications (org_id, recipient_user_id, type, dedupe_key)
+           VALUES ($1, $2, 'task.assigned', 'x') RETURNING id`,
+            [other.id, stranger.userId],
+          )
+        ).rows[0]?.id ?? '',
       roleId: other.roles.viewer,
       userId: stranger.userId,
       teamId: team.id,
       invitationId: invitation.id,
     };
-    const routes = matrix.filter((entry) => /\{(?!orgId)/.test(entry.route));
+    const routes = matrix.filter((entry) => /\{(?!orgId|type)/.test(entry.route));
     expect(routes.length).toBeGreaterThan(10);
     for (const { route, body } of routes) {
       const answer = await call(people.owner.b, route, { orgId: org.id, ...foreign }, body?.());

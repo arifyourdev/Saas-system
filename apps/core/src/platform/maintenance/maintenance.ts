@@ -154,13 +154,14 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
     return due.length;
   }
 
-  /** Audit entries by plan, then the months this emptied, then old sign-in history and invitations. */
+  /** Audit entries by plan, then the months this emptied, then old sign-ins, invitations and notifications. */
   private async applyRetention(): Promise<number> {
     const entries = await this.untilZero(sql`app.delete_expired_audit_logs(${purgeBatch})`);
     const months = await this.call(sql`app.drop_empty_audit_partitions()`);
     const signIns = await this.call(sql`app.drop_old_login_events()`);
     const invitations = await this.untilZero(sql`app.delete_old_invitations(${purgeBatch})`);
-    return entries + months + signIns + invitations;
+    const notifications = await this.untilZero(sql`app.delete_old_notifications(${purgeBatch})`);
+    return entries + months + signIns + invitations + notifications;
   }
 
   /** One transaction per batch keeps locks short. */

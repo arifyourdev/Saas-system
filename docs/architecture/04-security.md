@@ -48,12 +48,13 @@ availability.
 | T14 | all | Vulnerable dependency or build step | Lockfiles, install scripts disabled by default, dependency and image scans, pinned actions, signed images | CI gates |
 | T15 | all | Staff misuse of support access | Separate operator identity, MFA, reason required, time limit, visible to the customer in their audit log | Test |
 | T16 | 6 | Tampering with the audit log | The app role can only insert; daily export to write-once S3 storage | Database grant test |
+| T17 | 1 | Listening in over a WebSocket after losing access, or from another website | Permissions checked on joining and after every change to access; origin check; messages hold IDs only; limits on connections and messages | Tests for each way of losing access |
 
 ## 4.3 OWASP Top 10 (2025 edition) coverage
 
 | Category | Covered by |
 |---|---|
-| Broken access control, including server-side request forgery | T1, T2, T10, T11 |
+| Broken access control, including server-side request forgery | T1, T2, T10, T11, T17 |
 | Security misconfiguration | Terraform, policy scan in CI, no public data subnets |
 | Software supply chain failures | T14 |
 | Cryptographic failures | TLS 1.2 or later everywhere, KMS encryption at rest; MFA secrets encrypted at field level; tokens stored only as hashes |

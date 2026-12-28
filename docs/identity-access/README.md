@@ -46,7 +46,7 @@ apps/core/src/
 │   ├── http/                Controllers, cookies, origin check
 │   └── worker/              Email consumer, nightly clean-up
 ├── modules/access/          Roles, organization permissions, project permissions
-├── modules/audit/           recordAudit(), called inside the transaction it describes
+├── modules/audit/           recordAudit(), called inside the transaction it describes. Reading came in Milestone 8
 └── platform/
     ├── http/access.ts       @Public, @SignedIn, @Requires and the guard behind them
     ├── crypto/keyring.ts    Encryption and signatures, with key rotation

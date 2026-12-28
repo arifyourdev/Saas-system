@@ -104,7 +104,7 @@ export class Boards {
         orgId,
         aggregateId: taskId,
         aggregateVersion: version,
-        payload: { projectId: place.projectId, changed: [changed], actorUserId: userId },
+        payload: { projectId: place.projectId, changed: [changed], statusId, actorUserId: userId },
       });
       return await readTask(tx, access, place);
     });

@@ -2,8 +2,10 @@ import { Module, type DynamicModule } from '@nestjs/common';
 
 import { CollaborationWorkerModule, FileDeletion, FileScan } from './modules/collaboration/index.js';
 import { CleanUpIdentity, EmailConsumer, IdentityWorkerModule } from './modules/identity/index.js';
+import { NotificationEmail, NotificationsWorkerModule, Notify } from './modules/notifications/index.js';
 import { InvitationEmail, OrganizationsWorkerModule } from './modules/organizations/index.js';
 import { ProjectsWorkerModule, ReleaseLead } from './modules/projects/index.js';
+import { liveEventTypes } from './modules/realtime/index.js';
 import { ReleaseWork, TasksWorkerModule } from './modules/tasks/index.js';
 import type { WorkerConfig } from './platform/config/config.js';
 import { CoreDb } from './platform/database/core-db.js';
@@ -28,9 +30,14 @@ export class WorkerModule {
             ProjectsWorkerModule,
             TasksWorkerModule,
             CollaborationWorkerModule.register(config),
+            NotificationsWorkerModule.register(config),
           ],
-          consumers: [EmailConsumer, InvitationEmail, ReleaseLead, ReleaseWork, FileScan, FileDeletion],
+          consumers: [
+            ...[EmailConsumer, InvitationEmail, NotificationEmail],
+            ...[Notify, ReleaseLead, ReleaseWork, FileScan, FileDeletion],
+          ],
           tasks: [CleanUpIdentity],
+          live: liveEventTypes,
         }),
         HealthModule.register([CoreDb, EventQueues], (db, queues) => ({
           database: () => db.ping(),

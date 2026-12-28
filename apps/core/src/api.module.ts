@@ -1,10 +1,12 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
 import { AccessModule } from './modules/access/index.js';
+import { AuditModule } from './modules/audit/index.js';
 import { BillingModule } from './modules/billing/index.js';
 import { CollaborationModule } from './modules/collaboration/index.js';
 import { EntitlementsModule } from './modules/entitlements/index.js';
 import { IdentityModule } from './modules/identity/index.js';
+import { NotificationsModule } from './modules/notifications/index.js';
 import { OrganizationsModule } from './modules/organizations/index.js';
 import { ProjectsModule } from './modules/projects/index.js';
 import { TasksModule } from './modules/tasks/index.js';
@@ -29,12 +31,14 @@ export class ApiModule {
         HealthModule.register([CoreDb], (db) => ({ database: () => db.ping() })),
         IdentityModule.register(config),
         AccessModule,
+        AuditModule,
         BillingModule,
         EntitlementsModule,
         OrganizationsModule.register(config),
         ProjectsModule,
         TasksModule,
         CollaborationModule.register(config),
+        NotificationsModule,
       ],
       providers: [
         AccessGuard,

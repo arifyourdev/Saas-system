@@ -4,9 +4,9 @@ import { sql } from 'kysely';
 import { Keyring } from '../../../platform/crypto/keyring.js';
 import { CoreDb } from '../../../platform/database/core-db.js';
 import { Mailer } from '../../../platform/email/mailer.js';
+import { plainName } from '../../../platform/email/plain-name.js';
 import type { DomainEvent, ExternalConsumer } from '../../../platform/events/event.js';
 import { invitationSent } from '../application/invitations.js';
-import { plainName } from '../domain/plain-name.js';
 
 /** Sends invitations. The link is completed here, moments before sending. */
 @Injectable()

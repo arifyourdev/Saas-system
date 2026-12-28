@@ -109,7 +109,7 @@ with the same `Idempotency-Key` header:
 | Succeeded | The same answer, with `Idempotency-Replayed: true` |
 | Failed | A new attempt |
 | Is still running | `409 request_in_progress` |
-| Made its change, then crashed before saving its answer | `409 already_applied`: reload to see the result |
+| Made its change, then crashed before saving its answer | `409 already_applied` after 5 seconds: reload to see the result |
 | Crashed before making its change | A new attempt, after 60 seconds |
 
 Keys last 24 hours and belong to one person in one organization. The header is optional, and works on every POST
@@ -175,7 +175,7 @@ and now fails when that protection is broken.
   milestone.
 - Each request now makes several short Redis calls. They can be combined if Milestone 12 shows that it matters.
 - Task history is kept as long as its task. Milestone 2 planned to drop it by month, but people see it in the product.
-- Fair sharing of background queues comes with the first busy queue in Milestone 8.
+- Background queues are shared fairly since Milestone 8: each organization has its own line.
 - Moving one customer to a database of their own, and exporting one organization, are prepared for in the schema but
   not built.
 

@@ -16,7 +16,8 @@ pnpm dev:infra             # PostgreSQL, PgBouncer, two Redis, Mailpit, migratio
 pnpm build
 pnpm dev:api               # http://localhost:3000/v1/plans
 pnpm dev:worker            # second terminal; health on port 3001
-pnpm dev:build             # third terminal; recompiles on save, which restarts the other two
+pnpm dev:realtime          # third terminal; WebSockets on port 3002
+pnpm dev:build             # fourth terminal; recompiles on save, which restarts the others
 ```
 
 | Command | What it checks or makes | Needs Docker |
@@ -37,10 +38,11 @@ To run the built image instead of local Node.js:
 ```text
 packages/contracts/src/      Zod schemas shared with the web app: problem format, plans
 apps/core/
-├── Dockerfile               One image; the command picks api or worker
+├── Dockerfile               One image; the command picks api, worker or realtime
 ├── src/
 │   ├── main-api.ts          Starts the API
 │   ├── main-worker.ts       Starts the worker
+│   ├── main-realtime.ts     Starts the process that holds WebSocket connections
 │   ├── api.module.ts        Which modules the API serves
 │   ├── worker.module.ts     Which event consumers the worker runs
 │   ├── modules/billing/     The example module
@@ -51,13 +53,13 @@ apps/core/
 │       ├── config/          Environment variables, checked at startup
 │       ├── database/        CoreDb (one tenant), SystemDb (worker jobs), generated types
 │       ├── errors/          AppError and the problem format
-│       ├── events/          Outbox, relay, queues, consumers
+│       ├── events/          Outbox, relay, queues, consumers, live updates
 │       ├── health/  http/  logging/  maintenance/  queue/  telemetry/  context/
 └── test/unit, test/integration
 ```
 
 `domain/` and `infrastructure/` folders appear in a module when it has rules or adapters to put there. Plans
-have neither. The `realtime` entry point arrives in Milestone 8, because today it would be an empty program.
+have neither. For the `realtime` process see [live updates](../realtime/README.md).
 
 ## How a request passes through
 
@@ -113,7 +115,7 @@ The trace continues through the outbox into the worker.
 | `DATABASE_URL_CORE` | Both | Required | `app_core` through PgBouncer |
 | `DATABASE_URL_IDENTITY` and other sign-in settings | Both | | See [authentication](../identity-access/README.md#environment-variables) |
 | `DATABASE_URL_SYSTEM` | Worker | Required | `app_system` through PgBouncer. The API is never given this |
-| `REDIS_CACHE_URL` | API | Required | Sessions, permissions, limits; may evict |
+| `REDIS_CACHE_URL` | All | Required | Sessions, permissions, limits; may evict |
 | `REDIS_QUEUE_URL` | Worker | Required | Jobs; must not evict |
 | `PORT`, `WORKER_PORT` | API, worker | 3000, 3001 | |
 | `DATABASE_POOL_SIZE` | Both | 10 | Connections to PgBouncer for each process |
@@ -137,7 +139,7 @@ A missing or wrong value stops the program at startup. The message names the var
 | `create-partitions` | 01:10 | Keeps monthly partitions three months ahead |
 | `purge-soft-deleted` | 02:30 | Removes rows deleted more than 30 days ago |
 | `purge-closed-organizations` | 02:50 | Removes organizations closed more than 30 days ago |
-| `apply-retention` | 03:10 | Removes audit entries past the plan's period, sign-in history after 12 months, and invitations 90 days after they ended |
+| `apply-retention` | 03:10 | Removes audit entries past the plan's period, sign-in history after 12 months, invitations 90 days after they ended, and notifications after 90 days |
 
 An organization or task is purged only after its files are gone from storage. `delete-files` asks for that first.
 
@@ -147,11 +149,12 @@ An organization or task is purged only after its files are gone from storage. `d
 2. Create `modules/<name>` with `index.ts`, `http/` and `application/`. Copy `billing`.
 3. Open data access with `db.tenant({ orgId, userId }, (tx) => ...)`. Have repositories ask for a `TenantTx`.
 4. To announce a change, call `appendEvent(tx, ...)` in the same transaction.
-5. To react to one, write an `EventConsumer`, or an `ExternalConsumer` if it sends email or calls a service,
+5. To let open pages follow it, list its type in `modules/realtime/domain/hints.ts` and in the contract.
+6. To react to one, write an `EventConsumer`, or an `ExternalConsumer` if it sends email or calls a service,
    and list it in `worker.module.ts`. A new consumer also receives
    matching events from the last day.
-6. If a plan limits it, call `requireRoom` in the same transaction. See [limits](../tenancy/README.md#limits).
-7. Register the module in `api.module.ts`, then run `pnpm generate:openapi`.
+7. If a plan limits it, call `requireRoom` in the same transaction. See [limits](../tenancy/README.md#limits).
+8. Register the module in `api.module.ts`, then run `pnpm generate:openapi`.
 
 ## Common mistakes
 
@@ -167,11 +170,11 @@ An organization or task is purged only after its files are gone from storage. `d
 
 ## Known limits
 
-- CI is written and checked with a workflow linter, but has not run on GitHub: the repository has no remote yet.
+- CI is written and checked with a workflow linter. Whether it passes on GitHub has not been confirmed yet.
 - Dead letters are kept, logged and counted, but replaying one needs code. An operator command comes with
   monitoring in Milestone 14.
-- One busy organization can still fill a queue. The per-organization limit arrives with the first consumers,
-  in Milestone 8.
+- Each organization has its own line in the queues, but no limit on how many of its jobs run at the same time. Ten long
+  jobs of one organization can keep others waiting until the first of them is done.
 
 ## Checklist
 

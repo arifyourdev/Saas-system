@@ -46,7 +46,10 @@ INSERT INTO tasks (org_id, project_id, number, title, description, status_id, pr
 INSERT INTO project_counters SELECT org_id, project_id, max(number) FROM tasks JOIN p USING (org_id, project_id) GROUP BY 1, 2;
 INSERT INTO task_activity (org_id, occurred_at, project_id, task_id, actor_user_id, action)
   SELECT org_id, now() - make_interval(mins => number % 40000), project_id, id, created_by, 'task.updated' FROM tasks WHERE number % 4 = 0;
+INSERT INTO notifications (org_id, recipient_user_id, type, dedupe_key, project_id, task_id, actor_user_id, read_at)
+  SELECT org_id, assignee_user_id, 'task.assigned', id, project_id, id, created_by, CASE WHEN number % 12 > 0 THEN now() END
+  FROM tasks WHERE number % 4 = 0 AND assignee_user_id IS NOT NULL;
 COMMIT;
 SET session_replication_role = origin;
-VACUUM ANALYZE tasks, task_activity, organization_members, projects, workflow_statuses, roles, role_permissions, identity.users;
+VACUUM ANALYZE tasks, task_activity, notifications, organization_members, projects, workflow_statuses, roles, role_permissions, identity.users;
 SELECT count(*) AS tasks, pg_size_pretty(pg_total_relation_size('tasks')) AS size FROM tasks;

@@ -21,6 +21,12 @@ export function connectBlockingRedis(url: string, logger: Logger): Redis {
   return watch(new Redis(url, { maxRetriesPerRequest: null }), logger);
 }
 
+/** For a process that listens to channels. Start it with connect(). LiveSubscriber subscribes again by itself. */
+export function connectListeningRedis(url: string, logger: Logger): Redis {
+  const options = { lazyConnect: true, autoResubscribe: false, maxRetriesPerRequest: null };
+  return watch(new Redis(url, { ...options, commandTimeout: 5_000 }), logger);
+}
+
 /**
  * Waits for running jobs. Without Redis BullMQ would wait forever, so it is closed at once instead: the
  * jobs return to the queue by themselves, and consumers ignore what they have already done.

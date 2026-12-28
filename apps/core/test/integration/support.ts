@@ -7,13 +7,15 @@ import pg from 'pg';
 import { afterAll, inject, vi } from 'vitest';
 
 import { ApiModule } from '../../src/api.module.js';
+import { LiveAdapter } from '../../src/modules/realtime/index.js';
 import { Cache } from '../../src/platform/cache/cache.js';
-import { loadApiConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
+import { loadApiConfig, loadRealtimeConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
 import { CoreDb } from '../../src/platform/database/core-db.js';
 import { AccessTokens } from '../../src/modules/identity/infrastructure/access-tokens.js';
 import { createApiApp } from '../../src/platform/http/api-app.js';
 import { createLogger } from '../../src/platform/logging/logger.js';
 import { connectRedis } from '../../src/platform/queue/redis.js';
+import { RealtimeModule } from '../../src/realtime.module.js';
 import { WorkerModule } from '../../src/worker.module.js';
 
 export const urls = inject('urls');
@@ -21,11 +23,18 @@ export const logger = createLogger('test', process.env['LOG_LEVEL'] ?? 'silent')
 
 /** Superuser connection for arranging and checking. It bypasses row-level security, so never test with it. */
 export const admin = new pg.Pool({ connectionString: urls.admin, max: 3 });
-afterAll(() => admin.end());
+
+const closing: (() => unknown)[] = [];
+/** Stops something when the file is done. Vitest ignores an afterAll that is called from within a hook or test. */
+const atEnd = (close: () => unknown): void => void closing.push(close);
+afterAll(async () => {
+  for (const close of closing.reverse()) await close();
+  await admin.end();
+});
 
 export function openCoreDb(size = 5): CoreDb {
   const db = new CoreDb({ url: urls.core, size, logger });
-  afterAll(() => db.onApplicationShutdown());
+  atEnd(() => db.onApplicationShutdown());
   return db;
 }
 
@@ -57,6 +66,7 @@ export const baseEnv = {
   REDIS_QUEUE_URL: urls.queue,
   SMTP_URL: urls.smtp,
   MAIL_FROM: 'SaaS <no-reply@saas.example>',
+  NOTIFICATION_EMAIL_DELAY_SECONDS: '1',
   STORAGE_REGION: 'us-east-1',
   STORAGE_URL: urls.storage,
   STORAGE_ACCESS_KEY_ID: 'local-files',
@@ -95,7 +105,7 @@ export async function startApi(
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   if (!env['REDIS_CACHE_URL']) await vi.waitUntil(() => redis.status === 'ready');
-  afterAll(async () => {
+  atEnd(async () => {
     await app.close();
     redis.disconnect();
   });
@@ -108,8 +118,23 @@ export async function startWorker(env: Record<string, string> = {}): Promise<Nes
     logger: false,
   });
   await app.init();
-  afterAll(() => app.close());
+  atEnd(() => app.close());
   return app;
+}
+
+/** Listens on a free port. The API must listen too, because this process reads the public keys from it. */
+export async function startRealtime(
+  env: Record<string, string>,
+): Promise<{ app: NestFastifyApplication; url: string }> {
+  const config = loadRealtimeConfig({ ...baseEnv, ...env });
+  const module = RealtimeModule.register(config, logger);
+  const app = await NestFactory.create<NestFastifyApplication>(module, new FastifyAdapter(), {
+    logger: false,
+  });
+  app.useWebSocketAdapter(new LiveAdapter(app, config.CORS_ORIGINS));
+  await app.listen(0, '127.0.0.1');
+  atEnd(() => app.close());
+  return { app, url: await app.getUrl() };
 }
 
 interface Answer {

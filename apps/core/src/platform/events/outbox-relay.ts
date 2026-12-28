@@ -9,6 +9,7 @@ import type { OutboxEvents } from '../database/schema.js';
 import type { Logger } from '../logging/logger.js';
 import type { DomainEvent } from './event.js';
 import type { EventQueues } from './event-queues.js';
+import type { LiveFeed } from './live-feed.js';
 
 const batchSize = 100;
 const idleDelayMs = 200;
@@ -26,6 +27,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly db: SystemDb,
     private readonly queues: EventQueues,
+    private readonly live: LiveFeed,
     private readonly logger: Logger,
   ) {}
 
@@ -52,8 +54,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Queues first, then marks as published. A crash in between queues the events again, which consumers
-   * ignore. The other order would lose them.
+   * Sends first, then marks as published. A crash in between sends the events again, which consumers ignore.
+   * The other order would lose them.
    */
   publishBatch(): Promise<number> {
     return this.db.transaction(async (tx) => {
@@ -70,6 +72,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
       const events = rows.map(toEvent);
       await Promise.all(this.queues.consumers.map((consumer) => this.queues.publish(consumer, events)));
+      // After the queues, or an outage there would repeat every live update once more with each attempt.
+      await this.live.publish(events);
       await tx
         .updateTable('outbox_events')
         .set({ published_at: sql`clock_timestamp()` })

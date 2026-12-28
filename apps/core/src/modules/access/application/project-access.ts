@@ -10,7 +10,6 @@ import { z } from 'zod';
 import type { TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
-import { readOrgAccess } from './org-access.js';
 
 /**
  * What someone may do in one project: everything granted by their own project role, by their teams' roles and
@@ -99,14 +98,14 @@ export function visibleProject(access: OrgAccess): RawBuilder<boolean> {
   const open = access.permissions.has('project.read_open') ? sql`p.visibility = 'org'` : sql`false`;
   return sql<boolean>`(${open} or exists (
     select 1 from core.role_permissions rp
-    where rp.org_id = p.org_id and rp.permission_key = 'project.read' and rp.role_id in (${rolesIn(access)})))`;
+    where rp.org_id = p.org_id and rp.permission_key = 'project.read' and rp.role_id in (${rolesIn(sql`${access.userId}`)})))`;
 }
 
 /** For `core.projects as p`: whether they belong to it, themselves or through a team. */
 export const belongsToProject = (access: OrgAccess): RawBuilder<boolean> =>
-  sql<boolean>`exists (${rolesIn(access)})`;
+  sql<boolean>`exists (${rolesIn(sql`${access.userId}`)})`;
 
-const rolesIn = ({ userId }: OrgAccess) => sql`
+const rolesIn = (userId: RawBuilder<unknown>) => sql`
   select pm.role_id from core.project_members pm
   where pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}
   union all
@@ -125,16 +124,52 @@ export async function readVisibleProjectIds(tx: TenantTx, access: OrgAccess): Pr
   return rows.map((row) => row.id);
 }
 
-/** Whether someone else could open this project. Asked before giving them work in it. */
-export async function canOpenProject(
+export interface Reader {
+  projectId: string;
+  userId: string;
+}
+
+/**
+ * Keeps those who can open the project they are asked about. Agrees with readProjectPermissions, but for many
+ * people and projects at once.
+ */
+export async function onlyReaders(tx: TenantTx, orgId: string, asked: readonly Reader[]): Promise<Reader[]> {
+  if (asked.length === 0) return [];
+  const { rows } = await sql<Reader>`
+    select p.id as "projectId", m.user_id as "userId"
+    from unnest(${asked.map((one) => one.projectId)}::uuid[], ${asked.map((one) => one.userId)}::uuid[])
+      as a (project_id, user_id)
+    join core.projects p on p.org_id = ${orgId} and p.id = a.project_id and p.deleted_at is null
+    join core.organizations o on o.id = p.org_id and o.status = 'active' and o.deleted_at is null
+    join core.organization_members m on m.org_id = p.org_id and m.user_id = a.user_id and m.status = 'active'
+    where exists (
+      select 1 from core.role_permissions rp
+      where rp.org_id = p.org_id and rp.role_id = m.role_id and (rp.permission_key = 'project.manage_all'
+        or (rp.permission_key = 'project.read_open' and p.visibility = 'org'))
+    ) or exists (
+      select 1 from core.role_permissions rp
+      where rp.org_id = p.org_id and rp.permission_key = 'project.read'
+        and rp.role_id in (${rolesIn(sql`m.user_id`)}))`.execute(tx);
+  return rows;
+}
+
+/** Who of these people can open the project. Asked before naming them there or giving them work in it. */
+export async function whoCanOpen(
+  tx: TenantTx,
+  orgId: string,
+  projectId: string,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  const asked = userIds.map((userId) => ({ projectId, userId }));
+  return new Set((await onlyReaders(tx, orgId, asked)).map((reader) => reader.userId));
+}
+
+export const canOpenProject = async (
   tx: TenantTx,
   orgId: string,
   userId: string,
   projectId: string,
-): Promise<boolean> {
-  const access = await readOrgAccess(tx, orgId, userId);
-  return access !== null && (await readProjectPermissions(tx, access, projectId)).size > 0;
-}
+): Promise<boolean> => (await whoCanOpen(tx, orgId, projectId, [userId])).has(userId);
 
 /** What still works in an archived project. Everything else would change its work. */
 const whileArchived: readonly ProjectPermission[] = [

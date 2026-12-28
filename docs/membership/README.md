@@ -183,7 +183,7 @@ protection of owners, fresh proof, taking turns, and clearing cached permissions
 - Members see each other's email addresses. Hiding them from some roles would need a new permission.
 - One person can own 10 open organizations. The number is a starting value in the code.
 - Closing does not cancel a subscription yet; billing arrives in Milestone 9.
-- There is still no endpoint for reading the audit log. It has no milestone yet; Milestone 8 would suit it.
+- The audit log can be read since [Milestone 8](../realtime/README.md).
 
 ## Checklist
 

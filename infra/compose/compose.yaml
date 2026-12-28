@@ -182,9 +182,30 @@ services:
       SMTP_URL: smtp://mail:1025
       MAIL_FROM: ${MAIL_FROM:-SaaS <no-reply@localhost.test>}
       SCANNER_URL: tcp://clamav:3310
+      NOTIFICATION_EMAIL_DELAY_SECONDS: ${NOTIFICATION_EMAIL_DELAY_SECONDS:-180}
     depends_on:
       <<: *core-needs
       clamav: { condition: service_healthy }
+
+  realtime:
+    profiles: [app]
+    build: *core-build
+    image: saas-core:local
+    command: [dist/main-realtime.js]
+    # Not the variables of the API: this process holds no signing key and no access to accounts or files.
+    environment:
+      NODE_ENV: production
+      REALTIME_PORT: '3002'
+      DATABASE_URL_CORE: postgres://app_core:${APP_CORE_PASSWORD:-local-core}@pgbouncer:6432/saas
+      REDIS_CACHE_URL: redis://redis-cache:6379
+      API_URL: ${API_URL:-http://localhost:3000}
+      AUTH_KEYS_URL: http://api:3000/.well-known/jwks.json
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3100}
+    ports: ['127.0.0.1:${REALTIME_PORT:-3002}:3002']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }
+      redis-cache: { condition: service_healthy }
 
 volumes:
   pgdata:

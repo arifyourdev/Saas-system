@@ -203,7 +203,7 @@ flowchart LR
   db --> relay[Outbox relay]
   relay --> q1[Queue: notifications]
   relay --> q2[Queue: analytics]
-  relay --> q3[Queue: audit]
+  relay --> q3[Queue: file scans]
   relay --> q4[Queue: ai-indexing]
   relay --> ps[Pub/Sub hint to realtime]
   q1 --> c1[Consumer]
@@ -219,10 +219,10 @@ stores the event in the same transaction as the change, and a relay publishes it
 | Delivery | At least once |
 | Duplicates | Each consumer stores `(consumer, event_id)` with a unique key, in the transaction that applies the effect |
 | Order | Not global. Events carry the entity version and consumers ignore older ones |
-| Retries | Exponential backoff with jitter, 5 attempts. Validation errors fail immediately |
+| Retries | Exponential backoff with jitter, 5 attempts. Events that cannot be read fail immediately |
 | Dead letters | Failed jobs are kept, raise an alert and can be replayed by an operator |
 | Redis loses jobs | A sweeper republishes events that a required consumer has not recorded within 5 minutes |
-| Tenant fairness | Concurrency limit per organization, so one bulk import cannot block others |
+| Tenant fairness | Each organization has its own line in every queue, so one bulk import cannot block others |
 | Backpressure | When a queue is too old, bulk operations return `429` with `Retry-After`; normal edits continue |
 | Locks | Prefer row locks and transaction-level advisory locks. A Redis lock may avoid duplicate work but never guards correctness |
 
@@ -239,12 +239,13 @@ a second later or calls another company: email, webhooks, rollups, search embedd
 1. The browser opens a WebSocket and authenticates in the handshake.
 2. It asks to join a project room. The server checks permission, as the REST API does.
 3. After commit, the relay publishes a small hint: event type, entity ID, new version.
-4. Every `realtime` instance passes it to its members of that room through Redis Pub/Sub.
-5. The browser applies the hint, or refetches through REST if the version is not the next one.
+4. Every `realtime` instance receives it through Redis Pub/Sub and passes it to its members of that room.
+5. The browser refetches through REST, unless it already shows that version.
 
 Hints carry no task content, so a lost message costs a refetch and a wrong room reveals no content. After
-a reconnect the client refetches its open views, which repairs any gap. Removing a member or revoking a
-session disconnects their sockets. Presence is a Redis key with a 30-second lifetime, renewed by heartbeat.
+a reconnect, or when the server noticed a gap, the client refetches its open views. Losing access to a project
+ends listening to it, and revoking a session closes the connection. Presence is an entry in Redis with a
+30-second lifetime, renewed by the instance that holds the connection. See the [guide](../realtime/README.md).
 
 ## 2.9 When things fail
 

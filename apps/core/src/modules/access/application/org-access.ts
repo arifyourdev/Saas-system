@@ -19,13 +19,23 @@ const cachedSchema = z.object({
 
 /** Reads what a member may do. Null for anyone who is not an active member of a live organization. */
 export async function readOrgAccess(tx: TenantTx, orgId: string, userId: string): Promise<OrgAccess | null> {
-  const row = await tx
+  return (await readAccessOf(tx, orgId, [userId])).get(userId) ?? null;
+}
+
+/** The same for several people. Those who are not active members are left out. */
+export async function readAccessOf(
+  tx: TenantTx,
+  orgId: string,
+  userIds: readonly string[],
+): Promise<Map<string, OrgAccess>> {
+  const rows = await tx
     .selectFrom('organization_members as m')
     .innerJoin('organizations as o', 'o.id', 'm.org_id')
     .innerJoin('roles as r', (join) =>
       join.onRef('r.org_id', '=', 'm.org_id').onRef('r.id', '=', 'm.role_id'),
     )
     .select((eb) => [
+      'm.user_id',
       'r.id as role_id',
       'r.name as role_name',
       'o.require_mfa',
@@ -37,20 +47,24 @@ export async function readOrgAccess(tx: TenantTx, orgId: string, userId: string)
         .as('permissions'),
     ])
     .where('m.org_id', '=', orgId)
-    .where('m.user_id', '=', userId)
+    .where('m.user_id', '=', sql<string>`any(${userIds}::uuid[])`)
     .where('m.status', '=', 'active')
     .where('o.status', '=', 'active')
     .where('o.deleted_at', 'is', null)
-    .executeTakeFirst();
-  if (!row) return null;
-  return {
-    orgId,
-    userId,
-    roleId: row.role_id,
-    roleName: row.role_name,
-    permissions: new Set(z.array(permissionSchema).parse(row.permissions ?? [])),
-    requiresMfa: row.require_mfa,
-  };
+    .execute();
+  return new Map(
+    rows.map((row) => [
+      row.user_id,
+      {
+        orgId,
+        userId: row.user_id,
+        roleId: row.role_id,
+        roleName: row.role_name,
+        permissions: new Set(z.array(permissionSchema).parse(row.permissions ?? [])),
+        requiresMfa: row.require_mfa,
+      },
+    ]),
+  );
 }
 
 /**

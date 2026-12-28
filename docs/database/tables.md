@@ -1258,6 +1258,8 @@ Removal: hard delete.
 erDiagram
   comments |o--o{ attachments : task_id_comment_id
   comments ||--o{ comment_mentions : comment_id
+  projects |o--o{ notifications : project_id
+  tasks |o--o{ notifications : task_id
   tasks ||--o{ attachments : task_id
   tasks ||--o{ comments : task_id
   comments {
@@ -1289,6 +1291,10 @@ erDiagram
     uuid id PK
     uuid recipient_user_id FK
     text type
+    uuid project_id FK
+    uuid task_id FK
+    uuid actor_user_id FK
+    boolean email
   }
   notification_preferences {
     uuid org_id PK, FK
@@ -1449,16 +1455,30 @@ In-app notifications. Removed after 90 days.
 | data | jsonb |  | yes | `'{}'::jsonb` |
 | created_at | timestamptz |  | yes | `now()` |
 | read_at | timestamptz |  |  |  |
+| project_id | uuid | FK |  |  |
+| task_id | uuid | FK |  |  |
+| actor_user_id | uuid | FK |  |  |
+| in_app | boolean |  | yes | `true` |
+| email | boolean |  | yes | `false` |
+| email_event_id | uuid |  |  |  |
+
+Notes: `data`: The rest: IDs, and a status by its name at that moment. No text that people wrote. `in_app`: False for someone who only wants the email. `email_event_id`: The event whose email includes this one. Set before sending, so two jobs never send the same notification.
 
 Foreign keys:
 
+- `(actor_user_id) REFERENCES identity.users(id)`
+- `(org_id, project_id) REFERENCES core.projects(org_id, id) ON DELETE CASCADE`
 - `(org_id, recipient_user_id) REFERENCES core.organization_members(org_id, user_id)`
+- `(org_id, task_id) REFERENCES core.tasks(org_id, id) ON DELETE CASCADE`
 
 Unique constraints and indexes:
 
 - primary key `btree (org_id, id)`
 - unique `btree (org_id, recipient_user_id, dedupe_key)`
+- `brin (created_at)`
 - `btree (org_id, recipient_user_id, id DESC)`
+- `btree (org_id, project_id) WHERE (project_id IS NOT NULL)`
+- `btree (org_id, task_id) WHERE (task_id IS NOT NULL)`
 - `btree (org_id, recipient_user_id) WHERE (read_at IS NULL)`
 
 Removal: hard delete.
@@ -1637,6 +1657,7 @@ Unique constraints and indexes:
 - primary key `btree (org_id, id, occurred_at)`
 - `btree (org_id, action, occurred_at DESC)`
 - `btree (org_id, actor_user_id, occurred_at DESC)`
+- `btree (org_id, target_id, occurred_at DESC)`
 - `btree (org_id, occurred_at DESC)`
 
 Checks:

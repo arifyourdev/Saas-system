@@ -8,7 +8,7 @@ import { AppError } from '../../../platform/errors/app-error.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 import { readPage } from '../../../platform/http/page.js';
-import { canOpenProject, requireInProject } from '../../access/index.js';
+import { requireInProject, whoCanOpen } from '../../access/index.js';
 import { requireInTask, watch } from '../../tasks/index.js';
 
 @Injectable()
@@ -129,10 +129,8 @@ async function requireReaders(
   userIds: readonly string[],
 ): Promise<string[]> {
   const people = [...new Set(userIds)];
-  for (const userId of people) {
-    if (!(await canOpenProject(tx, orgId, userId, projectId))) {
-      throw new AppError('invalid_reference', 'Someone you mention cannot open this project');
-    }
+  if ((await whoCanOpen(tx, orgId, projectId, people)).size < people.length) {
+    throw new AppError('invalid_reference', 'Someone you mention cannot open this project');
   }
   return people;
 }

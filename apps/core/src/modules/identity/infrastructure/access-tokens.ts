@@ -1,7 +1,14 @@
 import { createPublicKey } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
-import { createLocalJWKSet, exportJWK, jwtVerify, SignJWT, type JSONWebKeySet } from 'jose';
+import {
+  createLocalJWKSet,
+  exportJWK,
+  jwtVerify,
+  SignJWT,
+  type JSONWebKeySet,
+  type JWTVerifyGetKey,
+} from 'jose';
 import { z } from 'zod';
 
 import { IDENTITY_CONFIG, type IdentityConfig } from '../identity.config.js';
@@ -9,6 +16,29 @@ import { IDENTITY_CONFIG, type IdentityConfig } from '../identity.config.js';
 export const accessTokenSeconds = 10 * 60;
 const audience = 'saas-api';
 const claims = z.object({ sub: z.uuid(), sid: z.uuid() });
+
+export interface TokenOwner {
+  userId: string;
+  sessionId: string;
+}
+
+/** Throws for anything that sign() below did not make, or no longer valid. */
+export async function readAccessToken(
+  token: string,
+  keys: JWTVerifyGetKey,
+  issuer: string,
+): Promise<TokenOwner> {
+  const { payload } = await jwtVerify(token, keys, {
+    // Named here, never taken from the token, which an attacker writes.
+    algorithms: ['EdDSA'],
+    issuer,
+    audience,
+    typ: 'at+jwt',
+    requiredClaims: ['exp', 'iat'],
+  });
+  const { sub, sid } = claims.parse(payload);
+  return { userId: sub, sessionId: sid };
+}
 
 /** Holds only who and which session. Roles change at any time, so they are looked up, not carried. */
 @Injectable()
@@ -42,20 +72,8 @@ export class AccessTokens {
       .sign(key.privateKey);
   }
 
-  async verify(token: string): Promise<{ userId: string; sessionId: string } | null> {
-    try {
-      const { payload } = await jwtVerify(token, createLocalJWKSet(await this.#publicKeys), {
-        // Named here, never taken from the token, which an attacker writes.
-        algorithms: ['EdDSA'],
-        issuer: this.config.API_URL,
-        audience,
-        typ: 'at+jwt',
-        requiredClaims: ['exp', 'iat'],
-      });
-      const { sub, sid } = claims.parse(payload);
-      return { userId: sub, sessionId: sid };
-    } catch {
-      return null;
-    }
+  async verify(token: string): Promise<TokenOwner | null> {
+    const keys = createLocalJWKSet(await this.#publicKeys);
+    return await readAccessToken(token, keys, this.config.API_URL).catch(() => null);
   }
 }

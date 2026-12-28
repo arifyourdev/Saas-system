@@ -10,6 +10,7 @@ import { SystemDb } from '../../src/platform/database/system-db.js';
 import { ConsumerRunner } from '../../src/platform/events/consumer-runner.js';
 import { appendEvent, type DomainEvent, type EventConsumer } from '../../src/platform/events/event.js';
 import { EventQueues, queueName } from '../../src/platform/events/event-queues.js';
+import { LiveFeed, liveChannel, liveMessageSchema } from '../../src/platform/events/live-feed.js';
 import { OutboxRelay } from '../../src/platform/events/outbox-relay.js';
 import { Maintenance } from '../../src/platform/maintenance/maintenance.js';
 import { connectBlockingRedis, connectRedis } from '../../src/platform/queue/redis.js';
@@ -47,7 +48,9 @@ const queues = new EventQueues([recorder], redis, {
   backoff: { type: 'fixed', delay: 20 },
   removeOnComplete: true,
 });
-const relay = new OutboxRelay(systemDb, queues, logger);
+const cacheRedis = connectRedis(urls.cache, logger);
+const live = new LiveFeed(cacheRedis, new Set(['test.recorded']), logger);
+const relay = new OutboxRelay(systemDb, queues, live, logger);
 const runner = new ConsumerRunner(db, queues, connectBlockingRedis(urls.queue, logger), logger);
 const inspector = new Queue(queueName(recorder), { connection: connectBlockingRedis(urls.queue, logger) });
 let org: string;
@@ -64,6 +67,7 @@ afterAll(async () => {
   await runner.onModuleDestroy();
   await inspector.close();
   await queues.onApplicationShutdown();
+  live.onApplicationShutdown();
   await systemDb.onApplicationShutdown();
 });
 
@@ -89,7 +93,9 @@ const effects = (aggregateId: string) => count('core.labels WHERE name LIKE $1',
 const settled = (aggregateId: string) =>
   vi.waitUntil(async () => (await processed(aggregateId)) === 1, { timeout: 5_000, interval: 25 });
 const quiet = () =>
-  vi.waitUntil(async () => (await inspector.getJobCountByTypes('waiting', 'active', 'delayed')) === 0);
+  vi.waitUntil(
+    async () => (await inspector.getJobCountByTypes('waiting', 'prioritized', 'active', 'delayed')) === 0,
+  );
 
 test('an event reaches its consumer once', async () => {
   const id = await emit();
@@ -163,6 +169,76 @@ test('a failed attempt is undone and tried again', async () => {
   expect(await effects(id)).toBe(1);
 });
 
+test('live updates are sent along, but only for types that somebody listens for', async () => {
+  const listener = connectRedis(urls.cache, logger);
+  await vi.waitUntil(() => listener.status === 'ready');
+  const heard: string[] = [];
+  listener.on('message', (_channel: string, text: string) => {
+    heard.push(...liveMessageSchema.parse(JSON.parse(text)).events.map((event) => event.aggregateId));
+  });
+  await listener.subscribe(liveChannel);
+  const [ignored, wanted] = [await emit('test.other'), await emit()];
+  await relay.publishBatch();
+  await vi.waitUntil(() => heard.includes(wanted), { timeout: 2_000 });
+  expect(heard).not.toContain(ignored);
+  await settled(wanted);
+  listener.disconnect();
+});
+
+test('a consumer can ask for a delay, and is not called before', async () => {
+  const slow = Object.assign(new Recorder(), { name: 'test-slow', delaySeconds: 60 });
+  const own = new EventQueues([slow], connectRedis(urls.queue, logger));
+  const waiting = new Queue(queueName(slow), { connection: connectBlockingRedis(urls.queue, logger) });
+  const event = (id: string): DomainEvent => ({
+    ...{ id, type: 'test.recorded', orgId: org, aggregateId: id, aggregateVersion: null },
+    ...{ payload: {}, traceContext: null, occurredAt: new Date().toISOString() },
+  });
+  const id = randomUUID();
+  await vi.waitUntil(() => own.ping().then(...[() => true, () => false]));
+  await own.publish(slow, [event(id)]);
+  expect(await waiting.getJobState(id)).toBe('delayed');
+  await own.publish(slow, [event(id)]); // the check for lost events, meanwhile
+  expect(await waiting.getJobCounts('delayed', 'prioritized')).toEqual({ delayed: 1, prioritized: 0 });
+  await waiting.obliterate({ force: true });
+  await waiting.close();
+  await own.onApplicationShutdown();
+});
+
+test('an organization with much to do does not hold up the others', async () => {
+  const handled: string[] = [];
+  const fair: EventConsumer = {
+    ...{ name: 'test-fair', eventTypes: ['test.recorded'] },
+    handle: (_tx, event) => {
+      handled.push(event.orgId ?? '');
+      return Promise.resolve();
+    },
+  };
+  const own = new EventQueues([fair], connectRedis(urls.queue, logger));
+  await vi.waitUntil(() => own.ping().then(...[() => true, () => false]));
+  const events = (orgId: string, n: number): DomainEvent[] =>
+    Array.from({ length: n }, () => ({
+      ...{
+        id: randomUUID(),
+        type: 'test.recorded',
+        orgId,
+        aggregateId: randomUUID(),
+        aggregateVersion: null,
+      },
+      ...{ payload: {}, traceContext: null, occurredAt: new Date().toISOString() },
+    }));
+  const [busy, small] = [await createOrg(), await createOrg()];
+  await own.publish(fair, events(busy, 100));
+  await own.publish(fair, events(busy, 100));
+  await own.publish(fair, events(small, 2));
+  const worker = new ConsumerRunner(db, own, connectBlockingRedis(urls.queue, logger), logger);
+  worker.onApplicationBootstrap();
+  await vi.waitUntil(() => handled.length === 202, { timeout: 10_000 });
+  // Ten run at a time, so exact places differ a little.
+  expect(handled.lastIndexOf(small)).toBeLessThan(30);
+  await worker.onModuleDestroy();
+  await own.onApplicationShutdown();
+});
+
 test('an event that always fails is kept as a dead letter and can be replayed', async () => {
   const id = await emit('test.poison');
   await relay.publishBatch();
@@ -182,11 +258,24 @@ test('events wait in the outbox while Redis is down', async () => {
   const offline = new OutboxRelay(
     systemDb,
     new EventQueues([recorder], connectRedis('redis://127.0.0.1:1', logger)),
+    live,
     logger,
   );
   await expect(offline.publishBatch()).rejects.toThrow();
   expect(await count('core.outbox_events WHERE aggregate_id = $1 AND published_at IS NULL', [id])).toBe(1);
   await relay.publishBatch();
+  await settled(id);
+});
+
+test('the queues do not wait for live updates, which may be down', async () => {
+  const offline = new LiveFeed(
+    connectRedis('redis://127.0.0.1:1', logger),
+    new Set(['test.recorded']),
+    logger,
+  );
+  const id = await emit();
+  expect(await new OutboxRelay(systemDb, queues, offline, logger).publishBatch()).toBe(1);
+  offline.onApplicationShutdown();
   await settled(id);
 });
 

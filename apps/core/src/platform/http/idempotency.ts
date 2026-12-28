@@ -19,6 +19,8 @@ import { readIdempotencyKey } from './idempotency-key.js';
 
 /** Twice the longest a request may run. After this, an attempt without a result is taken to be dead. */
 const abandonedSeconds = 60;
+/** Far longer than saving an answer takes. */
+const savingSeconds = 5;
 
 interface SavedResponse {
   status: number;
@@ -102,7 +104,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
       const earlier = await tx
         .selectFrom('idempotency_keys')
-        .select(['request_hash', 'applied_at', 'response_status', 'response_body'])
+        .select(['request_hash', 'response_status', 'response_body'])
+        // Right after the change its answer is about to be saved, so that attempt still counts as running.
+        .select(
+          sql<boolean>`coalesce(applied_at < now() - make_interval(secs => ${savingSeconds}), false)`.as(
+            'lost',
+          ),
+        )
         .where('org_id', '=', scope.orgId)
         .where('user_id', '=', scope.userId)
         .where('key', '=', key)
@@ -110,7 +118,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       if (!earlier.request_hash.equals(hash)) throw new AppError('idempotency_key_reused');
       if (earlier.response_status !== null)
         return { status: earlier.response_status, body: earlier.response_body };
-      if (earlier.applied_at) throw new AppError('already_applied', 'Reload to see the result');
+      if (earlier.lost) throw new AppError('already_applied', 'Reload to see the result');
       throw new AppError('request_in_progress', undefined, undefined, 1);
     });
   }

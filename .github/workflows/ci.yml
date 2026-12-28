@@ -77,7 +77,9 @@ jobs:
         run: |
           node scripts/create-env.mjs
           docker compose --env-file .env -f infra/compose/compose.yaml --profile app up -d --no-build
-          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/v1/plans
+          for url in http://127.0.0.1:3000/v1/plans http://127.0.0.1:3002/health/ready; do
+            curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors "$url"
+          done
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: saas-core:local

@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 
 import { expect, test } from 'vitest';
 
-import { loadApiConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
+import { loadApiConfig, loadRealtimeConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
 
 const signing = generateKeyPairSync('ed25519')
   .privateKey.export({ format: 'der', type: 'pkcs8' })
@@ -51,6 +51,14 @@ test.each([
   const load = () => loadApiConfig({ ...valid, [variable]: value });
   expect(load).toThrow(variable);
   expect(load).not.toThrow(value);
+});
+
+test('the realtime process needs no secrets, and drops those it is given', () => {
+  const config = loadRealtimeConfig({ ...valid, AUTH_KEYS_URL: 'http://api:3000/.well-known/jwks.json' });
+  expect(Object.keys(config).sort()).toEqual([
+    ...['API_URL', 'AUTH_KEYS_URL', 'CORS_ORIGINS', 'DATABASE_POOL_SIZE', 'DATABASE_URL_CORE', 'LOG_LEVEL'],
+    ...['NODE_ENV', 'REALTIME_PORT', 'REDIS_CACHE_URL'],
+  ]);
 });
 
 test('refuses half a storage key, and one bucket for scanned and unscanned files', () => {

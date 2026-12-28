@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { Label, PageQuery, SetLabel } from '@saas/contracts';
 import { sql } from 'kysely';
 
-import { CoreDb } from '../../../platform/database/core-db.js';
+import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { explaining } from '../../../platform/errors/problem.js';
+import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 import { readPage } from '../../../platform/http/page.js';
 
@@ -28,38 +29,54 @@ export class Labels {
 
   async create(access: OrgAccess, input: SetLabel): Promise<Label> {
     return await explaining(rules, () =>
-      this.db.tenant(access, (tx) =>
-        tx
+      this.db.tenant(access, async (tx) => {
+        const label = await tx
           .insertInto('labels')
           .values({ org_id: access.orgId, ...input })
           .returning(['id', 'name', 'color'])
-          .executeTakeFirstOrThrow(),
-      ),
+          .executeTakeFirstOrThrow();
+        await announce(tx, access, label.id);
+        return label;
+      }),
     );
   }
 
   /** Replaces both, so sending it twice changes nothing more. */
   async set(access: OrgAccess, labelId: string, input: SetLabel): Promise<Label> {
-    const label = await explaining(rules, () =>
-      this.db.tenant(access, (tx) =>
-        tx
+    return await explaining(rules, () =>
+      this.db.tenant(access, async (tx) => {
+        const label = await tx
           .updateTable('labels')
           .set(input)
           .where('org_id', '=', access.orgId)
           .where('id', '=', labelId)
           .returning(['id', 'name', 'color'])
-          .executeTakeFirst(),
-      ),
+          .executeTakeFirst();
+        if (!label) throw new AppError('not_found');
+        await announce(tx, access, labelId);
+        return label;
+      }),
     );
-    if (!label) throw new AppError('not_found');
-    return label;
   }
 
   /** Also takes it off every task. */
   async remove(access: OrgAccess, labelId: string): Promise<void> {
-    const { numDeletedRows } = await this.db.tenant(access, (tx) =>
-      tx.deleteFrom('labels').where('org_id', '=', access.orgId).where('id', '=', labelId).executeTakeFirst(),
-    );
-    if (numDeletedRows === 0n) throw new AppError('not_found');
+    await this.db.tenant(access, async (tx) => {
+      const { numDeletedRows } = await tx
+        .deleteFrom('labels')
+        .where('org_id', '=', access.orgId)
+        .where('id', '=', labelId)
+        .executeTakeFirst();
+      if (numDeletedRows === 0n) throw new AppError('not_found');
+      await announce(tx, access, labelId);
+    });
   }
 }
+
+const announce = (tx: TenantTx, { orgId, userId }: OrgAccess, labelId: string): Promise<void> =>
+  appendEvent(tx, {
+    type: 'labels.changed',
+    orgId,
+    aggregateId: labelId,
+    payload: { actorUserId: userId },
+  });

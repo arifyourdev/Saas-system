@@ -207,7 +207,7 @@ is now sharper and notices. The last is a second check behind another one, and r
 - Sorting by priority reads all matching tasks of the project. This is the one sort order without an index.
 - Creating many tasks in one project happens one at a time, about 50 per second here. Imports will need a bulk endpoint.
 - Tasks cannot move to another project. Keys, columns and permissions would all have to change.
-- Mentioned people are recorded, but nobody is told yet. That is Milestone 8.
+- Mentioned people are told since [Milestone 8](../realtime/README.md).
 - ClamAV cannot look inside encrypted archives.
 
 ## Checklist

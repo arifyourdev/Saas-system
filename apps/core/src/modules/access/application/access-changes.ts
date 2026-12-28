@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { isConstraint } from '../../../platform/errors/problem.js';
+import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 import { CachedOrgAccess, readOrgAccess } from './org-access.js';
 import { readRole } from './role-queries.js';
@@ -41,7 +42,15 @@ export class AccessChanges {
       result = await this.db.tenant(scope, async (tx) => {
         // Changes in one organization take turns. Otherwise two could each pass a check that the other makes false.
         await sql`select pg_advisory_xact_lock(hashtextextended(${`roles:${scope.orgId}`}, 0))`.execute(tx);
-        return await work(tx);
+        const done = await work(tx);
+        // Ends live updates for whoever lost access, and lets open pages read their permissions again.
+        await appendEvent(tx, {
+          type: 'access.changed',
+          orgId: scope.orgId,
+          aggregateId: scope.orgId,
+          payload: {},
+        });
+        return done;
       });
     } catch (error) {
       if (isConstraint(error, 'organization_requires_owner')) {

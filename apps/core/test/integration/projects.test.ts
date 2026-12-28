@@ -16,6 +16,7 @@ import {
   readOrgAccess,
   readProjectPermissions,
   readVisibleProjectIds,
+  whoCanOpen,
 } from '../../src/modules/access/index.js';
 import { buildOpenApi } from '../../src/platform/http/openapi.js';
 import {
@@ -427,7 +428,8 @@ test('the list shows exactly the projects that someone can open', async () => {
     for (const { id } of projects)
       if ((await b.get(`${path}/projects/${id}`)).status === 200) opened.push(id);
     expect(listed.map((project) => project.id).sort()).toEqual(opened.sort());
-    // Tasks are found through this list, so it has to agree with the check for one project.
+    // Tasks are found through this list, and notifications and live updates through the check for several people.
+    // All of them have to agree with the check for one project.
     await db.tenant({ orgId: own.id, userId }, async (tx) => {
       const access = await readOrgAccess(tx, own.id, userId);
       if (!access) throw new Error('not a member');
@@ -435,6 +437,10 @@ test('the list shows exactly the projects that someone can open', async () => {
       for (const { id } of projects) {
         const permissions = await readProjectPermissions(tx, access, id);
         expect(visible.includes(id), id).toBe(permissions.size > 0);
+        const everyone = people.map((person) => person.userId);
+        const readers = await whoCanOpen(tx, own.id, id, [...everyone, randomUUID()]);
+        expect(readers.has(userId), id).toBe(permissions.size > 0);
+        expect([...readers].every((reader) => everyone.includes(reader))).toBe(true);
       }
     });
   }

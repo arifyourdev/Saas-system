@@ -115,6 +115,7 @@ awkward, while replacing a check is a routine migration.
 | Audit log | Entries are deleted after the period in the plan, and empty months are dropped |
 | Login history | Whole months are dropped after 12 months |
 | Task history | Kept as long as the task |
+| Notifications | Deleted after 90 days, and with their project or task |
 
 A file's row blocks the purge of its task until the S3 object is confirmed deleted. Otherwise the file would
 be left in storage with nothing pointing to it.
@@ -202,6 +203,8 @@ Down migrations are for development. In production, fix problems with a new migr
 | `040_rules.sql` | The rules above |
 | `050_jobs.sql` | AI queue claiming, purging, partitions |
 | `060_limits.sql` | Plan limits, overrides, retention |
+| `080_files.sql` | Which files are due for deletion, and what goes with a project |
+| `090_notifications.sql` | Who may change notifications, their clean-up, and what is told about sessions |
 | `100_concurrency.sh` | Races, and tenant leaks through PgBouncer, with a deliberate leak to prove detection |
 | `200_plans.sql` | Main queries use their indexes on a 100,000-task tenant |
 

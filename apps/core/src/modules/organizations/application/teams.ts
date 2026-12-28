@@ -7,7 +7,7 @@ import { AppError } from '../../../platform/errors/app-error.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 import { containing, readPage } from '../../../platform/http/page.js';
 import { AccessChanges, readTeamPermissions, requireHeld } from '../../access/index.js';
-import { recordAudit, type AuditEntry } from '../../audit/index.js';
+import { recordAudit, type AuditRecord } from '../../audit/index.js';
 
 /**
  * Teams can be given a role in projects. So joining one can open private projects, and changing who is in it
@@ -153,7 +153,7 @@ const audit = (
   { orgId, userId }: OrgAccess,
   action: string,
   teamId: string,
-  metadata: NonNullable<AuditEntry['metadata']>,
+  metadata: NonNullable<AuditRecord['metadata']>,
 ) => recordAudit(tx, { orgId, actorUserId: userId, action, targetType: 'team', targetId: teamId, metadata });
 
 const selectTeams = (tx: TenantTx, orgId: string) =>

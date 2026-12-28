@@ -104,7 +104,11 @@ describe('rate limit', () => {
     headers: (i: number) => Record<string, string>,
   ) => {
     const seen: number[] = [];
-    for (let i = 0; i < 5; i++) seen.push((await target.inject({ url, headers: headers(i) })).statusCode);
+    // An address of its own, because other test files count against the usual one.
+    const remoteAddress = '192.0.2.77';
+    for (let i = 0; i < 5; i++) {
+      seen.push((await target.inject({ url, headers: headers(i), remoteAddress })).statusCode);
+    }
     return seen;
   };
   const forged = (i: number) => ({ 'x-forwarded-for': `203.0.113.${i}` });

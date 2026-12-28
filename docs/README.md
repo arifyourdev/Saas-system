@@ -9,6 +9,7 @@
 | 5. Multi-tenant architecture | Approved 2026-12-27: [guide](tenancy/README.md) |
 | 6. Organizations, members and teams | Approved 2026-12-27: [guide](membership/README.md) |
 | 7. Projects, tasks and files | Approved 2026-12-27: [guide](projects/README.md) |
+| 8. Live updates, notifications and audit log | Approved 2026-12-28: [guide](realtime/README.md) |
 
 ## Read in this order
 
