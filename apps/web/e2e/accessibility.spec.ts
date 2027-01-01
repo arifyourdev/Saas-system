@@ -50,7 +50,7 @@ async function check(page: Page, path: string): Promise<void> {
   expect.soft(content, `width of ${path}`).toBeLessThanOrEqual(screen);
 }
 
-// Each has its own organization, because a Free plan allows 120 requests a minute, and people do not read this fast.
+// Each has its own organization, because a plan limits the requests of a minute, and people do not read this fast.
 for (const [name, options] of Object.entries(looks)) {
   test.describe(name, () => {
     test('pages about work can be used by everyone', async ({ open }) => {
@@ -169,7 +169,9 @@ for (const [name, options] of Object.entries(looks)) {
       await expect(page.getByRole('main')).toHaveCount(1);
       await expectAccessible(page);
       await page.goto(board);
-      await page.getByRole('combobox', { name: 'Assignee' }).click();
+      const filter = page.getByRole('combobox', { name: 'Assignee' });
+      // With a finger, as on a phone. A mouse that Playwright imitates there lacks an event in Firefox.
+      await (options.hasTouch ? filter.tap() : filter.click());
       await expect(page.getByRole('option', { name: 'Ann Kowalski' })).toBeVisible();
       await expectAccessible(page);
     });

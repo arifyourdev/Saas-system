@@ -7,7 +7,11 @@ import { Mailer } from '../../../platform/email/mailer.js';
 import { plainName } from '../../../platform/email/plain-name.js';
 import type { DomainEvent, ExternalConsumer } from '../../../platform/events/event.js';
 import { readOrgAccess } from '../../access/index.js';
-import { selectNotifications, toNotification } from '../application/notification-queries.js';
+import {
+  ownNotifications,
+  selectNotifications,
+  toNotification,
+} from '../application/notification-queries.js';
 import { notificationCreated } from './notify.consumer.js';
 
 const payloadSchema = z.object({ recipientUserId: z.uuid(), email: z.boolean() });
@@ -62,12 +66,12 @@ async function collect(tx: TenantTx, orgId: string, userId: string, eventId: str
     )
     update core.notifications n set email_event_id = ${eventId} from due
     where n.org_id = ${orgId} and n.id = due.id`.execute(tx);
-  const rows = await selectNotifications(tx, access)
+  const picked = ownNotifications(tx, access)
     .where('n.email_event_id', '=', eventId)
     .where('n.read_at', 'is', null)
     .orderBy('n.id')
-    .limit(maxListed + 1)
-    .execute();
+    .limit(maxListed + 1);
+  const rows = await selectNotifications(tx, orgId, picked).orderBy('n.id').execute();
   if (rows.length === 0) return null;
   const { email, name } = await tx
     .selectFrom('identity.users as u')

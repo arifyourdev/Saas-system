@@ -99,10 +99,21 @@ test('a task list says what a sort order or a search needs', () => {
     taskQuerySchema.safeParse(query).error?.issues.map((issue) => issue.path.join('.')) ?? [];
   expect(problems({ sort: 'board' })).toEqual(['statusId']);
   expect(problems({ sort: '-updatedAt' })).toEqual(['projectId']);
-  expect(problems({ q: 'x', sort: 'dueDate' })).toEqual(['sort']);
+  expect(problems({ q: 'x', sort: 'dueDate', closed: 'false' })).toEqual(['sort']);
+  for (const narrow of [{ closed: 'false' }, { assignee: 'me' }, { projectId: crypto.randomUUID() }])
+    expect(problems({ sort: 'dueDate', ...narrow })).toEqual([]);
+  for (const wide of [{}, { closed: 'true' }, { assignee: 'none' }])
+    expect(problems({ sort: 'dueDate', ...wide })).toEqual(['closed']);
   expect(problems({ q: 'x', cursor: 'y' })).toEqual(['cursor']);
   expect(problems({ assignee: 'me', closed: 'false', dueTo: '2027-01-31' })).toEqual([]);
   expect(problems({ dueTo: '2027-02-30' })).toEqual(['dueTo']);
+});
+
+// Whoever follows the API description must not be surprised in either direction.
+test('spaces around a text count towards its limit, and alone they are no text', () => {
+  const title = (value: string) => createTaskSchema.shape.title.safeParse(value).data;
+  expect(title(` ${'a'.repeat(298)} `)).toBe('a'.repeat(298));
+  expect([title(` ${'a'.repeat(300)}`), title('   '), title('')]).toEqual([undefined, undefined, undefined]);
 });
 
 test('estimates have two decimals, as in the database', () => {

@@ -6,7 +6,7 @@ import {
   type TaskQuery,
   type UpdateTask,
 } from '@saas/contracts';
-import { sql, type SqlBool } from 'kysely';
+import { sql } from 'kysely';
 
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
 import type { Json } from '../../../platform/database/schema.js';
@@ -14,7 +14,7 @@ import { AppError } from '../../../platform/errors/app-error.js';
 import { explaining } from '../../../platform/errors/problem.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
-import { readPage } from '../../../platform/http/page.js';
+import { onePage, readPage } from '../../../platform/http/page.js';
 import { canOpenProject, readVisibleProjectIds, requireInProject } from '../../access/index.js';
 import { rankBetween } from '../domain/rank.js';
 import { recordActivity } from './activity.js';
@@ -22,6 +22,7 @@ import { boardOrder, isClosed, lastRank, lockBoard } from './board.js';
 import {
   dateText,
   filterTasks,
+  oneOf,
   readTask,
   requireInTask,
   selectTasks,
@@ -57,23 +58,39 @@ export class Tasks {
 
   async list(access: OrgAccess, query: TaskQuery) {
     const { orgId } = access;
-    return await this.db.tenant(access, async (tx) => {
+    const read = async (tx: TenantTx) => {
       const visible = await readVisibleProjectIds(tx, access);
       const { projectId, q, cursor, limit, sort } = query;
       if (projectId && !visible.includes(projectId)) throw new AppError('not_found');
       const projectIds = projectId ? [projectId] : visible;
-      let found = selectTasks(tx, orgId, projectIds, visible).where(filterTasks(access, query));
-
       if (q !== undefined) {
         const ids = await search(tx, orgId, q, projectIds);
-        found = found
-          .where(sql<SqlBool>`t.id = any(${ids}::uuid[])`)
+        const best = selectTasks(tx, orgId, sql`select unnest(${ids}::uuid[])`, visible)
+          .where(filterTasks(access, query))
           .orderBy(sql`array_position(${ids}::uuid[], t.id)`);
-        return { data: (await found.limit(limit).execute()).map(toTask), nextCursor: null };
+        return { data: (await best.limit(limit).execute()).map(toTask), nextCursor: null };
       }
-      const { rows, nextCursor } = await readPage(found, { cursor, limit }, orders[sort]);
+      // Picks the page from the tasks alone. Otherwise PostgreSQL may look up the names for every task that matches.
+      const picked = onePage(
+        tx
+          .selectFrom('tasks as t')
+          .select('t.id')
+          .where('t.org_id', '=', orgId)
+          .where('t.project_id', '=', oneOf(projectIds))
+          .where('t.deleted_at', 'is', null)
+          .where(filterTasks(access, query)),
+        { cursor, limit },
+        orders[sort],
+      );
+      const { rows, nextCursor } = await readPage(
+        selectTasks(tx, orgId, picked, visible),
+        { limit },
+        orders[sort],
+      );
       return { data: rows.map(toTask), nextCursor };
-    });
+    };
+    // A search for common words goes through thousands of tasks.
+    return await this.db.tenant(access, read, { heavy: query.q !== undefined });
   }
 
   async read(access: OrgAccess, taskId: string): Promise<TaskDetail> {

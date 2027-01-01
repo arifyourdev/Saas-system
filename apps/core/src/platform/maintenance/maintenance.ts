@@ -36,7 +36,12 @@ export class Maintenance implements OnApplicationBootstrap, OnModuleDestroy {
     { hasAssistant = false, extra = [] }: { hasAssistant?: boolean; extra?: readonly MaintenanceTask[] } = {},
   ) {
     this.tasks = {
-      'republish-unprocessed-events': { schedule: '* * * * *', run: () => relay.republishUnprocessed() },
+      'republish-unprocessed-events': {
+        schedule: '* * * * *',
+        run: () => relay.republishUnprocessed('15 minutes'),
+      },
+      // Finds what had waited for longer when Redis lost it. Every minute would keep the database busy.
+      'republish-events-of-a-day': { schedule: '15 * * * *', run: () => relay.republishUnprocessed('1 day') },
       'create-partitions': { schedule: '10 1 * * *', run: () => this.createPartitions() },
       'delete-old-events': { schedule: '20 * * * *', run: () => this.deleteOldEvents() },
       'delete-files': { schedule: '40 * * * *', run: () => this.call(sql`app.request_file_deletions()`) },

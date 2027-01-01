@@ -244,7 +244,7 @@ function Fact({ icon: Icon, look, value, name, when, note, href }: FactProps) {
 }
 
 function NextMilestones({ base, projectId }: { base: string; projectId: string }) {
-  const milestones = useMilestones(projectId);
+  const milestones = useMilestones(projectId, 'progress');
   const open = (milestones.data ?? []).filter(({ completedAt }) => completedAt === null).slice(0, 4);
   // Not every project works with them, and an empty box would only take up room.
   if (open.length === 0) return null;

@@ -123,6 +123,12 @@ sequenceDiagram
 **The access token lives in memory only.** A reload gets a new one with the cookie, which no script can read. Requests that
 need a new token at the same moment share one. If the network fails, nobody is signed out.
 
+**A page asks at once for everything that its address names.** The address of a board contains the organization and the project, so nothing has to wait
+for an answer about either. That saves up to half a second ([measurements](../performance/README.md#the-first-page)).
+
+**Session, cache and live connection exist once in each tab, outside of React.** React may begin a page twice before it is complete. What the first attempt
+had made would otherwise go on listening, and renew the session a second time.
+
 **Hiding a button protects nothing.** Pages ask `can('project.create')` to leave out what would be refused. The API checks every
 request again, and the page shows its refusal in words.
 
@@ -130,7 +136,8 @@ request again, and the page shows its refusal in words.
 counts. If it refuses a field, the message appears at that field.
 
 **A lost answer creates nothing twice.** Each creation carries a key. If no answer came, the client repeats it with the same key, also
-when the person presses the button again themselves.
+when the person presses the button again themselves. After 30 seconds without an answer it counts as lost, for example because the network went
+silent.
 
 **Live hints only say what to read again.** One table, `live/stale.ts`, lists what each hint makes out of date. The first change shows at
 once; those that follow are read together, every 2.5 seconds at most. A hint about your own change is ignored.
@@ -201,10 +208,11 @@ both must be on the same site, such as `app.example.com` and `api.example.com`. 
 
 ```bash
 pnpm test                  # with all other unit tests; 2 seconds
-pnpm test:e2e              # builds, starts everything on ports of its own, 54 tests; about 5 minutes
+pnpm test:e2e              # builds, starts everything on ports of its own, 57 tests; about 5 minutes
 ```
 
-`pnpm test:e2e` uses the Chrome on your computer. While writing tests, leave the product running and repeat only one file:
+`pnpm test:e2e` uses the Chrome on your computer. The [testing guide](../testing/README.md#browsers) says how to use Firefox or the engine of Safari. While writing
+tests, leave the product running and repeat only one file:
 
 ```bash
 cd apps/web
@@ -222,11 +230,12 @@ STACK_RUNNING=1 pnpm exec playwright test board.spec.ts --headed   # terminal 2,
 | [account.spec.ts](../../apps/web/e2e/account.spec.ts) | Two-step sign-in, new password, many tabs at once, sensitive steps, required two-step sign-in |
 | [billing.spec.ts](../../apps/web/e2e/billing.spec.ts) | Every state of a subscription, with invented answers of the API |
 | [failures.spec.ts](../../apps/web/e2e/failures.spec.ts) | No network, blocked WebSockets, a lost answer, a server in trouble |
+| [first-load.spec.ts](../../apps/web/e2e/first-load.spec.ts) | What a first visit costs: size of the scripts, number of requests, none sent twice, none that waits without need |
 | [accessibility.spec.ts](../../apps/web/e2e/accessibility.spec.ts) | Pages, dialogs and search results in light, dark and on a phone 360 pixels wide, checked with axe |
 
 Every browser test also fails if React, the security policy or a script reports an error.
 
-We broke the code on purpose in 41 places: 32 for the unit tests and 9 for the browser tests. Two were not noticed at first; they
+We broke the code on purpose in 45 places: 33 for the unit tests and 12 for the browser tests. Three were not noticed at first; they
 have tests now.
 
 ## Measured
@@ -236,20 +245,21 @@ On this computer, with an organization of 30 tasks:
 | Step | API requests that count for the organization |
 |---|---|
 | Open the first page | 7 |
-| Load a board, a list or a summary from nothing | 10 |
-| Change from the board to the summary | 2 |
-| Open a task beside it | 5 |
-| Close it, or go back to the board | 0 |
+| Load a board or a list from nothing | 10 |
+| Load a summary from nothing | 9 |
+| Change from the board to the summary | 3 |
+| Open a task beside it | 4 |
+| Close it, open it again, or go back to the board | 0 |
 | Search | 1 for each pause while typing |
 
-The Free plan allows 120 a minute for the whole organization, which is 24 tasks opened by everyone together. Five people who work
-at a normal speed stay below that. Beyond it, pages keep what they show, wait and ask again by themselves. Milestone 12
-measures it with many people.
+The Free plan allows 600 a minute for the whole organization. Five people who keep the same project open while one of them changes something every two
+seconds need about 150, because everyone who looks at it reads the change. Beyond the limit, pages keep what they show, wait
+and ask again by themselves.
 
-The summary of a project with 20,000 tasks takes the API 95 ms, and with 1,000 tasks 28 ms. That is why it counts when someone asks and
-not in advance.
+The summary of a project with 10,000 tasks takes the API 26 ms. That is why it counts when someone asks and not in advance.
 
-The first page loads about 345 kB of scripts, compressed. Later pages add little to that. The container needs 112 MB of memory.
+The first visit to a board loads about 400 kB of scripts, compressed. Later pages add little to that. How long that takes from nearby, from another continent and on a phone is in
+the [performance guide](../performance/README.md#the-first-page). The container needs 112 MB of memory.
 
 ## Common mistakes
 
@@ -262,6 +272,7 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 | Forgetting a new hint in `live/stale.ts` | The type check fails. Entering an empty list hides the change from open pages |
 | Using `dangerouslySetInnerHTML`, or a script or style from another server | The policy blocks it, and the browser tests fail |
 | Opening the app at `127.0.0.1:3100` | The API refuses it. Its address is `localhost:3100` |
+| Asking for something only after another answer has arrived, although the address names both | Everybody waits for one more round trip. Add it to `head-start.ts` |
 | Asking for a role by name | Custom roles silently do not work. Use `can()` |
 | Expecting the paid plan as soon as Stripe sends the browser back | It arrives with the webhook. The billing page waits for it |
 
@@ -272,7 +283,7 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 - **Reports over several projects and statistics have no pages and belong to no milestone**, although the brief asks for them. The summary of
   a project covers a part. The tables exist. It needs a decision.
 - There is no calendar and no timeline of tasks yet.
-- Tested in Chrome and Chromium only, not in Firefox or Safari.
+- Tested in Chrome, Firefox and the engine of Safari, but not on a real iPhone or Android phone.
 - Programs find about a third of the problems that people with disabilities have. Nobody has tried it with a screen reader yet.
 - English only. Dates and numbers are also in English.
 - Without a network, pages stay readable and keep what was typed. They do not save changes for later.
@@ -282,7 +293,7 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 
 ## Checklist
 
-- [x] Everything a person can do through the API has a page, except for the two switches above. Compared for all 125 operations
+- [x] Everything a person can do through the API has a page, except for the switch above. Compared for all 125 operations
 - [x] Live updates, presence, notifications, and catching up after a lost connection
 - [x] Server data, live updates and interface state each have one owner
 - [x] No token in storage or on the web server; strict security policy with a nonce for each request
@@ -291,5 +302,6 @@ The first page loads about 345 kB of scripts, compressed. Later pages add little
 - [x] Whole flows tested in a real browser, also in CI
 - [x] The new API routes have tests, also with other people's invitations; the migration was rolled back and applied again
 - [x] Image without a shell, with a read-only disk and no fixable vulnerabilities
-- [ ] Tried in Firefox and Safari, and with a screen reader
+- [x] Tried in Firefox and in the engine of Safari, in Milestone 12
+- [ ] Tried on real phones, and with a screen reader
 - [x] Milestone 11 approved, 2026-12-28

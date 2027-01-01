@@ -375,6 +375,20 @@ describe('changing a project', () => {
     expect((await lead(2, { visibility: 'private' })).status).toBe(200);
   });
 
+  test('nobody can close a project to themselves', async () => {
+    const { id } = await createProject(owner.b, { visibility: 'org' });
+    const permissions = ['project.update'];
+    const { id: roleId } = (
+      await owner.b.post(`${base}/roles`, { scope: 'project', name: randomUUID(), permissions })
+    ).body as { id: string };
+    const { b, userId } = await addMember(app, org, 'member');
+    await owner.b.send('PUT', `${base}/projects/${id}/members/${userId}`, { roleId });
+    const change = (body: object) => b.send('PATCH', `${base}/projects/${id}`, body, ifMatch(1));
+    // They may change it, and see it only because it is open to all.
+    expect((await change({ visibility: 'private' })).body.detail).toMatch(/no longer see/);
+    expect((await change({ name: 'New name' })).status).toBe(200);
+  });
+
   test('a deleted project is gone with everything in it, and keeps its key', async () => {
     const project = await createProject(owner.b);
     const task = await createTask(owner.b, project.id, { title: 'Findable zebra' });
@@ -450,6 +464,9 @@ test('the list shows exactly the projects that someone can open', async () => {
   expect(mine.map((project) => project.name)).toEqual(projects.map((project) => project.name).reverse());
   const found = await boss.b.get(`${path}/projects?q=ject 1`);
   expect(found.body.data).toHaveLength(7); // 1 and 10 to 15
+  await boss.b.send('PATCH', `${path}/projects/${projects[3]?.id}`, { status: 'paused' }, ifMatch(1));
+  const paused = (await boss.b.get(`${path}/projects?status=paused`)).body.data as Project[];
+  expect(paused.map((project) => project.name)).toEqual(['Project 3']);
 });
 
 describe('who belongs to a project', () => {
@@ -489,6 +506,8 @@ describe('who belongs to a project', () => {
       b.send('PUT', `${base}/projects/${id}/teams/${teamId}`, { roleId: role });
     expect((await team(helper.b, org.roles.developer)).status).toBe(403);
     expect((await team(manager.b, org.roles.developer)).status).toBe(200);
+    // Taking something from the team, by giving it a smaller role instead.
+    expect((await team(helper.b, roleId)).status).toBe(403);
     expect((await helper.b.send('DELETE', `${base}/projects/${id}/teams/${teamId}`)).status).toBe(403);
     // Only a role for projects, only for active members.
     expect((await setRole(owner.b, id, guest.userId, org.roles.admin)).body.code).toBe('invalid_reference');
@@ -576,10 +595,13 @@ test('milestones count their tasks, and leave them behind when deleted', async (
     await make('Someday', null),
     await make('Soon', '2027-02-01'),
   ];
+  for (const name of ['Perhaps', 'Never']) await make(name, null);
   expect((await everyPage<Milestone>(owner.b, url)).map((milestone) => milestone.name)).toEqual([
     'Soon',
     'Late',
     'Someday',
+    'Perhaps',
+    'Never',
   ]);
   const done = (await statusesOf(id)).at(-1)?.id;
   const task = await createTask(owner.b, id, { milestoneId: soon.id });

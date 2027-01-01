@@ -6,20 +6,23 @@ import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
-import { readPage } from '../../../platform/http/page.js';
-import { selectNotifications, toNotification } from './notification-queries.js';
+import { onePage, readPage } from '../../../platform/http/page.js';
+import { ownNotifications, selectNotifications, toNotification } from './notification-queries.js';
+
+// IDs are made in order of time.
+const newestFirst = { by: sql`n.id`, type: 'uuid', descending: true, id: sql`n.id` } as const;
 
 /** Someone's own notifications in one organization. There is no way to ask for those of another person. */
 @Injectable()
 export class Notifications {
   constructor(private readonly db: CoreDb) {}
 
-  async list(access: OrgAccess, { unread, ...page }: NotificationQuery) {
+  async list(access: OrgAccess, { unread, cursor, limit }: NotificationQuery) {
     const { rows, nextCursor } = await this.db.tenant(access, (tx) => {
-      let query = selectNotifications(tx, access).where('n.in_app', '=', true);
-      if (unread) query = query.where('n.read_at', 'is', null);
-      // IDs are made in order of time.
-      return readPage(query, page, { by: sql`n.id`, type: 'uuid', descending: true, id: sql`n.id` });
+      let own = ownNotifications(tx, access).where('n.in_app', '=', true);
+      if (unread) own = own.where('n.read_at', 'is', null);
+      const picked = onePage(own, { cursor, limit }, newestFirst);
+      return readPage(selectNotifications(tx, access.orgId, picked), { limit }, newestFirst);
     });
     return { data: rows.map(toNotification), nextCursor };
   }
@@ -27,7 +30,7 @@ export class Notifications {
   /** Stops counting at the maximum, so it stays fast for someone who never reads any. */
   async countUnread(access: OrgAccess): Promise<{ count: number }> {
     return await this.db.tenant(access, async (tx) => {
-      const some = selectNotifications(tx, access)
+      const some = ownNotifications(tx, access)
         .where('n.in_app', '=', true)
         .where('n.read_at', 'is', null)
         .limit(maxUnreadCount);

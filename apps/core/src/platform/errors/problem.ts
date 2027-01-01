@@ -53,17 +53,20 @@ const codeForSqlState: Record<string, ProblemCode> = {
   '40001': 'unavailable', // serialization_failure, after our own retries
   '40P01': 'unavailable', // deadlock_detected, after our own retries
   '53300': 'unavailable', // too_many_connections
-  '22007': 'malformed_request', // invalid_datetime_format, from an edited cursor
-  '22008': 'malformed_request', // datetime_field_overflow, the same
+  '22008': 'malformed_request', // datetime_field_overflow: a cursor edited to say the 30th of February
   '22021': 'malformed_request', // character_not_in_repertoire: a zero character, which text cannot hold
   '22P05': 'malformed_request', // untranslatable_character, the same inside JSON
   '57014': 'unavailable', // query_canceled: statement timeout
   '57P01': 'unavailable', // admin_shutdown: failover
+  '57P02': 'unavailable', // crash_shutdown
+  '57P03': 'unavailable', // cannot_connect_now: starting up
+  '08006': 'unavailable', // connection_failure
+  '08P01': 'unavailable', // protocol_violation, which PgBouncer uses for everything, such as a lost connection
 };
 
 /** Raised before or instead of an answer from PostgreSQL. */
 const connectionFailure =
-  /ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|timeout exceeded|Connection terminated/;
+  /ECONNREFUSED|ECONNRESET|EHOSTUNREACH|EPIPE|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|timeout exceeded|read timeout|Connection terminated|not queryable/;
 
 /** Whether a database rule with this name refused the change. Lets a use case explain it better. */
 export function isConstraint(error: unknown, name: string): boolean {

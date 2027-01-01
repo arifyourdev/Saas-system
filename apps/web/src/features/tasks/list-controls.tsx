@@ -1,12 +1,14 @@
 'use client';
 
 import { Picker } from '@/ui/picker';
+import { onlyOpen } from './filters';
 import { useFilters } from './use-filters';
 
-/** Which tasks, and in which order. */
-export function ListControls() {
+/** Which tasks, and in which order. The project is only needed where it is not one of the filters. */
+export function ListControls({ projectId }: { projectId?: string }) {
   const { filters, change } = useFilters();
   const { state = 'open', sort = 'newest', due, q } = filters;
+  const fixed = onlyOpen(projectId ? { ...filters, projectId } : filters);
   return (
     <>
       <Picker
@@ -28,8 +30,9 @@ export function ListControls() {
       <Picker
         label="Open or finished"
         look="filter"
-        active={state !== 'open'}
-        value={state}
+        active={state !== 'open' && !fixed}
+        disabled={fixed}
+        value={fixed ? 'open' : state}
         options={[
           { value: 'open', label: 'Open tasks' },
           { value: 'closed', label: 'Finished tasks' },

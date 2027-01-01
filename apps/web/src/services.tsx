@@ -8,6 +8,7 @@ import { io } from 'socket.io-client';
 import { createApi, type Api } from '@/api/client';
 import { keys } from '@/api/keys';
 import { ApiError, NoAnswer } from '@/api/problem';
+import { withLimit } from '@/api/with-limit';
 import type { PublicConfig } from '@/lib/config';
 import { forgetDrafts } from '@/lib/drafts';
 import { Gatherer } from '@/live/gatherer';
@@ -34,7 +35,8 @@ export interface Services {
 /** The one place that connects the parts. Each part gets what it needs, so it can be tested alone. */
 function createServices(config: PublicConfig): Services {
   const inBrowser = typeof window !== 'undefined';
-  const ask: typeof fetch = (input, init) => fetch(input, init);
+  // The API answers within 20 seconds, if only to say that it cannot.
+  const ask = withLimit((input, init) => fetch(input, init), 30_000);
   const session = new Session({
     apiUrl: config.apiUrl,
     fetch: ask,
@@ -147,10 +149,22 @@ function createQueryClient(): QueryClient {
   });
 }
 
+let inThisTab: Services | undefined;
+
+/**
+ * One for the whole tab. React may begin a page again before it is complete and forgets what it made until then, but a
+ * forgotten copy would go on listening to the other tabs. On the server each request has its own, because two requests
+ * may belong to two people.
+ */
+function servicesFor(config: PublicConfig): Services {
+  if (typeof window === 'undefined') return createServices(config);
+  return (inThisTab ??= createServices(config));
+}
+
 const ServicesContext = createContext<Services | null>(null);
 
 export function ServicesProvider({ config, children }: { config: PublicConfig; children: ReactNode }) {
-  const [services] = useState(() => createServices(config));
+  const [services] = useState(() => servicesFor(config));
   return (
     <ServicesContext value={services}>
       <QueryClientProvider client={services.queryClient}>{children}</QueryClientProvider>

@@ -65,11 +65,11 @@ has neither, [`billing`](../billing/README.md) has both. For the `realtime` proc
 
 ```mermaid
 flowchart LR
-  req([Request]) --> limit[Rate limit by IP] --> guard[Access guard<br/>closed by default] --> pipe[Check input<br/>Zod schema]
+  req([Request]) --> busy[Too much at once?] --> limit[Rate limit by IP] --> guard[Access guard<br/>closed by default] --> pipe[Check input<br/>Zod schema]
   pipe --> ctl[Controller] --> uc[Use case] --> tx[CoreDb transaction<br/>sets the tenant]
   tx --> db[(PostgreSQL<br/>row-level security)]
   uc --> ser[Filter output<br/>Zod schema] --> res([Response])
-  limit & guard & pipe & uc -. any error .-> prob[Problem format<br/>with request ID]
+  busy & limit & guard & pipe & uc -. any error .-> prob[Problem format<br/>with request ID]
 ```
 
 ## Decisions worth knowing
@@ -101,8 +101,26 @@ its effect, so a repeat does nothing. This covers database effects only. Emails 
 without a general limit. Sign-in limits keep working. `/health/live` ignores the database on
 purpose: restarting every API because the database is failing over would make an outage longer.
 
+**A server refuses what it cannot answer soon.** It takes on 100 requests at once and answers the next one with `503` and a time to
+come back, reports first. A place is free when the work is done, even if the client has given up by then. One organization can
+fill 60% of a server. Database connections are shared out in one line, in which an
+organization that holds 30% of them is passed over. What reads thousands of rows, such as a report, says so with
+`tenant(scope, work, { heavy: true })`. It runs one at a time for each organization, with a rest in between, and at most ten more wait.
+[ADR 0023](../adr/0023-overload.md)
+
+**Nobody waits for a connection that has gone silent.** A program that crashes still has an operating system, which closes its
+connections. A computer that loses its power or its network closes nothing, and whoever asked it something waits for a quarter of an hour
+by default. So the servers give up PostgreSQL after 20 seconds without an answer (`answerWithin`) and Redis after 2 (`socketTimeout`), and
+PgBouncer gives up a silent database after 10. Then they connect again and find the successor. Upkeep has a database connection of its own that
+may take half an hour. Give every new connection such a limit.
+
+**Frequent queries keep their plan.** PostgreSQL plans most queries again each time, which is right when their best plan depends on the
+size of the organization. Queries marked with `keepPlan` read by a complete key and are planned once. Compare both plans with
+`pnpm load plans` before marking another. [ADR 0022](../adr/0022-statements-under-load.md)
+
 **Logs hold no personal data by design.** They record the route pattern rather than the URL, and drop the parts
-of PostgreSQL errors that quote row values. Known secret field names are also masked, as a safety net.
+of PostgreSQL errors that quote row values. Known secret field names are also masked, as a safety net. A request whose
+client gave up before the answer has the status 499, as in Nginx. Many of these mean that something is slow.
 
 **One ID to follow.** When tracing is on, the request ID, the trace ID and the ID in an error are the same value.
 The trace continues through the outbox into the worker.
@@ -119,6 +137,7 @@ The trace continues through the outbox into the worker.
 | `REDIS_QUEUE_URL` | Worker | Required | Jobs; must not evict |
 | `PORT`, `WORKER_PORT` | API, worker | 3000, 3001 | |
 | `DATABASE_POOL_SIZE` | Both | 10 | Connections to PgBouncer for each process |
+| `MAX_REQUESTS_AT_ONCE` | API | 100 | What one server takes on before it answers `503`. About as many as it answers in a second |
 | `RATE_LIMIT_PER_MINUTE` | API | 3000 | For each IP address |
 | `USER_RATE_LIMIT_PER_MINUTE` | API | 300 | For each signed-in person. See [quotas](../tenancy/README.md#request-quotas) |
 | `TRUSTED_PROXY_HOPS` | API | 0 | Proxies in front of the API. Too high lets clients forge their address |
@@ -132,7 +151,8 @@ A missing or wrong value stops the program at startup. The message names the var
 
 | Task | When (UTC) | Does |
 |---|---|---|
-| `republish-unprocessed-events` | Every minute | Queues events again if a consumer has not recorded them after 5 minutes |
+| `republish-unprocessed-events` | Every minute | Queues events of the last 15 minutes again if a consumer has not recorded them after 5 minutes. The time that it waits on purpose, as before an email, does not count |
+| `republish-events-of-a-day` | Hourly | The same for a whole day, for what had already waited for long |
 | `delete-old-events` | Hourly | Removes published events after 7 days, processing records after 21, webhook IDs after 30, expired idempotency keys |
 | `delete-files` | Hourly, at minute 40 | Asks the worker to delete unfinished uploads after a day, and files of anything deleted 30 days ago |
 | `compare-billing` | Hourly, at minute 25 | Asks the worker to compare a part of the paying organizations with Stripe, and those that may be waiting for a purchase |
@@ -168,6 +188,8 @@ An organization or task is purged only after its files are gone from storage. `d
 | Upgrading OpenTelemetry without `import-in-the-middle` | The same; the versions must match. The tracing test catches it |
 | Editing `schema.ts` by hand | CI regenerates it and fails on the difference |
 | Pointing a load balancer's restart check at `/health/ready` | A database failover restarts every healthy API |
+| Marking a query with `keepPlan` because it runs often | It can take a hundred times longer in a large organization, and nobody notices on a small database |
+| A new report without `@CanWait()` | Under overload it takes the place of somebody who wants to open a task |
 
 ## Known limits
 

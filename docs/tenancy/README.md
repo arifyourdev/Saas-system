@@ -95,10 +95,16 @@ await db.tenant(access, async (tx) => {
 |---|---|---|
 | IP address | 3,000 a minute | Floods, before any work is done |
 | Person | 300 a minute | One script using up the whole organization's share |
-| Organization | From the plan: 120, 600 or 3,000 | One organization slowing down the others |
+| Organization | From the plan: 600, 3,000 or 12,000 | One organization slowing down the others |
 
 The limit by IP address was 300 until now. That was too low for an office where many people share one address, and
 it is no longer the main protection. Sign-in has its own, stricter limits.
+
+The limits of the plans were 120, 600 and 3,000 until Milestone 12. A person at work causes about 30 requests a minute, because an open
+board is read again whenever a colleague changes something on it. Five of them reached the old limit of the Free plan.
+
+These limits are for programs that ask far too often. When everybody behaves well and there are simply too many, a server
+[refuses what is too much at once](../adr/0023-overload.md).
 
 Every answer carries `X-RateLimit-Limit` and `X-RateLimit-Remaining` for whichever limit is closest.
 
@@ -173,11 +179,12 @@ and now fails when that protection is broken.
 
 ## Known limits
 
-- The numbers for each plan are starting values. A Free organization of five people shares 120 requests a minute. In the
-  [web app](../web/README.md#measured) a board takes 8 and a task 4. Milestone 12 measures it with many people.
+- The numbers for each plan are starting values. Milestone 12 [measured](../web/README.md#measured) how many requests a team needs. Seats,
+  projects and storage are a business decision.
 - Audit history is kept for 30 days, 1 year or 3 years by plan. These periods were approved with this
   milestone.
-- Each request now makes several short Redis calls. They can be combined if Milestone 12 shows that it matters.
+- Each request makes several short Redis calls. At 300 requests a second they keep a quarter of one processor busy, so
+  combining them is not worth it yet.
 - Task history is kept as long as its task. Milestone 2 planned to drop it by month, but people see it in the product.
 - Background queues are shared fairly since Milestone 8: each organization has its own line.
 - Moving one customer to a database of their own, and exporting one organization, are prepared for in the schema but

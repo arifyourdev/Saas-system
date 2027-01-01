@@ -15,7 +15,7 @@ run 000_helpers.sql
 run 001_fixture.sql
 for f in 0[1-9]*.sql; do run "$f"; done
 for f in 1*.sh; do echo "# $f" | tee -a "$log"; bash "$f" 2>&1 | tee -a "$log"; done
-run 200_plans.sql
+for f in 2*.sql; do run "$f"; done
 
 pass=$(grep -c '^ok' "$log"); fail=$(grep -c '^not ok' "$log")
 echo "---"; echo "$pass passed, $fail failed"

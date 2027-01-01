@@ -2,9 +2,10 @@ import { z } from 'zod';
 
 import { memberStatuses } from './members.js';
 import { pageQuerySchema, searchTextSchema } from './pagination.js';
+import { optionalText, text } from './text.js';
 
-const name = z.string().trim().min(1).max(80);
-const description = z.string().trim().max(500);
+const name = text(80);
+const description = optionalText(500);
 
 export const teamSchema = z
   .object({

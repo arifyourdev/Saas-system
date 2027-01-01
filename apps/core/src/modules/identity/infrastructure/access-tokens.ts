@@ -44,6 +44,7 @@ export async function readAccessToken(
 @Injectable()
 export class AccessTokens {
   readonly #publicKeys: Promise<JSONWebKeySet>;
+  readonly #findKey: Promise<JWTVerifyGetKey>;
 
   constructor(@Inject(IDENTITY_CONFIG) private readonly config: IdentityConfig) {
     this.#publicKeys = Promise.all(
@@ -54,6 +55,8 @@ export class AccessTokens {
         use: 'sig',
       })),
     ).then((keys) => ({ keys }));
+    // Kept, because it reads each key only once.
+    this.#findKey = this.#publicKeys.then((keys) => createLocalJWKSet(keys));
   }
 
   publicKeys(): Promise<JSONWebKeySet> {
@@ -73,7 +76,6 @@ export class AccessTokens {
   }
 
   async verify(token: string): Promise<TokenOwner | null> {
-    const keys = createLocalJWKSet(await this.#publicKeys);
-    return await readAccessToken(token, keys, this.config.API_URL).catch(() => null);
+    return await readAccessToken(token, await this.#findKey, this.config.API_URL).catch(() => null);
   }
 }

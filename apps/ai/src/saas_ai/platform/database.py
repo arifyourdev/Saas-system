@@ -16,8 +16,18 @@ class Database:
     def __init__(self, url: str, size: int) -> None:
         self._pool: AsyncConnectionPool[Connection] = AsyncConnectionPool(
             url,
-            # PgBouncer can give each transaction another connection, so nothing may be prepared on one.
-            kwargs={"row_factory": dict_row, "autocommit": True, "prepare_threshold": None},
+            kwargs={
+                "row_factory": dict_row,
+                "autocommit": True,
+                # PgBouncer can give each transaction another connection, so nothing may be prepared on one.
+                "prepare_threshold": None,
+                # A computer that disappears does not close its connections. Without these limits, whoever waits for
+                # an answer would do so for a quarter of an hour.
+                "keepalives_idle": 10,
+                "keepalives_interval": 3,
+                "keepalives_count": 3,
+                "tcp_user_timeout": 20_000,
+            },
             min_size=1,
             max_size=size,
             timeout=5,

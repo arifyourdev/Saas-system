@@ -4,6 +4,8 @@ packages:
 
 # Wait a day before accepting a new release. Most malicious packages are found and removed within hours.
 minimumReleaseAge: 1440
+# Refuse a release without the proof of origin that earlier ones had. That is how a stolen account shows.
+trustPolicy: no-downgrade
 
 # Packages may not run code when they are installed. Add one here only after reading what its script does.
 strictDepBuilds: true

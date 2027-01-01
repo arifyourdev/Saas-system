@@ -126,7 +126,7 @@ export class LookUp {
   async searchTasks(run: RunAccess, input: SearchTasks) {
     const { access } = run;
     const { orgId } = access;
-    return await this.db.tenant(access, async (tx) => {
+    const read = async (tx: TenantTx) => {
       const projectIds = await scopeOf(tx, run, input.project);
       const visible = await readVisibleProjectIds(tx, access);
       const limit = input.limit ?? 20;
@@ -163,7 +163,8 @@ export class LookUp {
         // So that "how many" has an answer without reading them all.
         found: rows[0]?.total ?? 0,
       };
-    });
+    };
+    return await this.db.tenant(access, read, { heavy: true });
   }
 
   async getTask(run: RunAccess, key: string) {

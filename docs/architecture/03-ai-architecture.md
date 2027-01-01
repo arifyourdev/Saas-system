@@ -112,31 +112,33 @@ cases must not fall below the last release. They ask the real model, so they nee
 
 ## 3.7 Model, cost and retention
 
-OpenAI's GPT-6.2 Sol, at medium effort for conversations and plans and at low effort for search answers and
+OpenAI's GPT-6 Luna, at medium effort for conversations and plans and at low effort for search answers and
 reports, and `text-embedding-3-large` for the vectors. [ADR 0021](../adr/0021-openai.md) has the reasons.
 
-Prices per million tokens: $2 input, $10 output, $0.10 cached input. The estimate assumes 20% of daily
-users make 3 AI requests on each of 22 working days, which is 132,000 requests a month.
+The estimate assumes 20% of daily users make 3 AI requests on each of 22 working days, which is 132,000
+requests a month. Prices per million tokens for input, output and cached input: $0.10, $0.50 and $0.01 for
+GPT-6 Luna; $2, $10 and $0.10 for GPT-6.2 Sol.
 
-| Request | Share | Assumed shape | With caching | Without |
+| Request | Share | Assumed shape | GPT-6 Luna | GPT-6.2 Sol |
 |---|---|---|---|---|
-| Search answer | 60% | 2 calls | $0.03 | $0.05 |
-| Summary or report | 25% | 1 call, 12,000-token source | $0.05 | $0.05 |
-| Plan or task generation | 15% | 6 calls, growing context | $0.14 | $0.31 |
-| **Average** | | | **$0.05** | **$0.09** |
-| **Per month** | | | **about $6,400** | **about $12,000** |
+| Search answer | 60% | 2 calls | $0.002 | $0.03 |
+| Summary or report | 25% | 1 call, 12,000-token source | $0.003 | $0.05 |
+| Plan or task generation | 15% | 6 calls, growing context | $0.008 | $0.14 |
+| **Average** | | | **$0.003** | **$0.05** |
+| **Per month** | | | **about $350** | **about $6,400** |
 
-That is about **$3.20 per AI user per month**, more than all the servers at launch. The token counts are my
-assumptions, and reasoning tokens are billed as output, so real costs could be double. A first trial with
-the short texts of an example organization cost about 1 cent for each kind of request. Three consequences:
+That is about $0.20 or $3.20 per AI user per month. With GPT-6.2 Sol, it is more than all the servers at
+launch. Without caching, both would cost almost twice as much. The token counts are my assumptions, and
+reasoning tokens are billed as output, so real costs could be double. A first trial of GPT-6.2 Sol with the
+short texts of an example organization cost about 1 cent for each kind of request. Three consequences:
 
 1. AI credits are part of every plan from the first release, with a small allowance on Free.
 2. Prompts are ordered for caching: fixed instructions and tools first, changing content last.
 3. The real cost of a request is still to be measured, with real projects, before plan prices are set.
 
-A smaller model is the largest further saving: GPT-6.1 Terra is half the price per token and GPT-6 Luna a
-twentieth. Whether quality holds for search answers and summaries is a question for the evaluation set, and
-the trade is yours to make. The model is one setting for all features.
+**The quality of GPT-6 Luna has not been measured.** The evaluation set has to show whether it is good enough
+for plans and search answers. If not, GPT-6.1 Terra costs half as much as GPT-6.2 Sol. The model is one
+setting for all features.
 
 **Retention.** OpenAI does not train on data from the API, and keeps requests for up to 30 days to look for
 misuse. If an enterprise contract demands zero retention, OpenAI has to approve it for the account first.

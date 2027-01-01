@@ -14,3 +14,6 @@ coverage/
 .vitest/
 test-results/
 playwright-report/
+
+# Keys, tokens and results of load tests
+load/.data/

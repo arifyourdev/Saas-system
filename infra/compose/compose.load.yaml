@@ -1,0 +1,110 @@
+# For load and failure tests: the built images behind a load balancer, with the planned size of production as far as one
+# computer can hold it. A project of its own, so that it touches neither your running app nor the integration tests.
+# `pnpm load up` starts it. See docs/performance/README.md.
+#
+# Services are pinned to processors (cpuset) and not limited to a share of them (cpus). A share is enforced by freezing
+# every process of the container for the rest of each tenth of a second once it is used up, also those that hold a lock.
+# Real servers do not do that, and it made the database look ten times slower than it is.
+# 0-3 database, 4-7 four API servers, 8-9 workers, live updates, PgBouncer, Redis and the load balancer, 10-11 k6.
+name: saas-load
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - track_io_timing=on
+      - -c
+      - pg_stat_statements.track_planning=on
+      - -c
+      - log_min_duration_statement=1000
+    cpuset: 0-3
+    mem_limit: 3g
+    shm_size: 512m
+    # Comes back by itself after a crash, as a managed database does.
+    restart: always
+    ports: !override ['127.0.0.1:54322:5432']
+  pgbouncer:
+    cpuset: 8-9
+    restart: always
+    ports: !override ['127.0.0.1:64322:6432']
+  redis-queue:
+    cpuset: 8-9
+    ports: !override ['127.0.0.1:63792:6379']
+  redis-cache:
+    cpuset: 8-9
+    ports: !override ['127.0.0.1:63802:6379']
+  mail:
+    ports: !override ['127.0.0.1:8027:8025']
+  storage:
+    ports: !reset []
+  clamav:
+    profiles: [never]
+
+  api:
+    image: saas-core:load
+    cpuset: 4-7
+    mem_limit: 2g
+    environment:
+      &load-env # The load balancer, and a stand-in for the CDN in front of it: k6 gives each person an address of their own.
+      TRUSTED_PROXY_HOPS: '2'
+      CORS_ORIGINS: http://localhost:3100
+      API_URL: http://load-balancer
+      AI_URL: ''
+      AI_SERVICE_SECRETS: ''
+      STRIPE_SECRET_KEY: ''
+      STRIPE_WEBHOOK_SECRETS: ''
+    ports: !reset []
+    deploy: { replicas: 4 }
+  worker:
+    image: saas-core:load
+    cpuset: 8-9
+    mem_limit: 2g
+    environment:
+      <<: *load-env
+      # Emails would only fill the mailbox.
+      NOTIFICATION_EMAIL_DELAY_SECONDS: '3600'
+    depends_on: !override
+      migrate: { condition: service_completed_successfully }
+      pgbouncer: { condition: service_started }
+      redis-queue: { condition: service_healthy }
+      redis-cache: { condition: service_healthy }
+      mail: { condition: service_healthy }
+      storage-setup: { condition: service_completed_successfully }
+    deploy: { replicas: 2 }
+  realtime:
+    image: saas-core:load
+    cpuset: 8-9
+    mem_limit: 1g
+    environment: { CORS_ORIGINS: 'http://localhost:3100', API_URL: 'http://load-balancer' }
+    ports: !reset []
+    deploy: { replicas: 2 }
+
+  # Stands in for the load balancer of AWS. Like it, it spreads requests, notices an instance that is gone, and does not
+  # repeat a request by itself.
+  load-balancer:
+    profiles: [app]
+    cpuset: 8-9
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    volumes:
+      ['./load-balancer.conf:/etc/nginx/nginx.conf:ro', '../../load/.data/balancer:/etc/nginx/balancer:ro']
+    ports: ['127.0.0.1:3020:80']
+    depends_on: [api, realtime]
+
+  k6:
+    profiles: [load]
+    cpuset: 10-11
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    environment: { K6_NO_USAGE_REPORT: 'true' }
+    volumes: ['../../load:/load']
+    working_dir: /load

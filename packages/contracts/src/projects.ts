@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { memberStatuses } from './members.js';
 import { pageQuerySchema, searchTextSchema } from './pagination.js';
 import { projectPermissions } from './permissions.js';
+import { optionalText, text } from './text.js';
 
 export const projectStatuses = ['planned', 'active', 'paused', 'completed', 'cancelled'] as const;
 export const projectVisibilities = ['org', 'private'] as const;
@@ -11,8 +12,8 @@ export const personSchema = z.object({ userId: z.uuid(), displayName: z.string()
 export type Person = z.infer<typeof personSchema>;
 
 const date = z.iso.date();
-const name = z.string().trim().min(1).max(120);
-const description = z.string().trim().max(20_000);
+const name = text(120);
+const description = optionalText(20_000);
 /** Starts every task number, as in WEB-42. */
 export const projectKeySchema = z
   .string()
@@ -123,7 +124,7 @@ export const milestoneListSchema = z
   .object({ data: z.array(milestoneSchema), nextCursor: z.string().nullable() })
   .meta({ id: 'MilestoneList' });
 
-const milestoneText = z.string().trim().max(5_000);
+const milestoneText = optionalText(5_000);
 export const createMilestoneSchema = z.strictObject({
   name,
   description: milestoneText.default(''),

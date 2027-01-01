@@ -645,7 +645,8 @@ async def test_pages_of_conversations(service: Service, org: UUID) -> None:
     await service.call("GET", f"{path}/{seen[0]}", status=404)
     await service.call("DELETE", f"{path}/{seen[0]}", status=404)
     assert len((await service.call("GET", path, params={"limit": 10}))["data"]) == 4
-    await service.call("GET", path, params={"limit": 10, "cursor": "nonsense"}, status=400)
+    for wrong in ("nonsense", "0" * 500):
+        await service.call("GET", path, params={"limit": 10, "cursor": wrong}, status=400)
 
 
 async def test_notes_reach_the_model(service: Service, worker: Worker, org: UUID) -> None:

@@ -35,6 +35,8 @@ export const keys = {
           board: project('board'),
           statuses: project('statuses'),
           milestones: project('milestones'),
+          /** The same with how far they are, for pages that show it. Every task that is finished changes it. */
+          progress: project('milestones', 'progress'),
           people: project('people'),
           summary: project('summary'),
           activity: project('activity'),

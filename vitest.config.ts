@@ -10,6 +10,13 @@ const exclusive = ['apps/core/test/integration/events.test.ts', 'apps/core/test/
 
 export default defineConfig({
   test: {
+    // For finding what no test reaches, not a number to reach. Pages are missing here, because a real browser tests them.
+    coverage: {
+      provider: 'v8',
+      include: ['apps/core/src/**/*.ts', 'apps/web/src/{api,lib,live,session}/**/*.ts'],
+      exclude: ['apps/core/src/platform/database/schema.ts', 'apps/web/src/api/schema.d.ts'],
+      reporter: ['text-summary', 'json', 'html'],
+    },
     projects: [
       {
         resolve: { alias: [{ find: /^@\//, replacement: `${import.meta.dirname}/apps/web/src/` }] },

@@ -1,6 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { hash } from '@node-rs/argon2';
 import { exportJWK, SignJWT, type JWTPayload } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -83,7 +85,9 @@ const decode32 = (text: string): Buffer => {
 async function turnOnMfa(b: Browser): Promise<{ code: (step?: number) => string; recoveryCodes: string[] }> {
   const { secret } = (await b.post('/v1/me/mfa/totp')).body as { secret: string };
   const code = (step = 0) => totpCode(decode32(secret), currentStep() + step);
-  // The previous step's code, so the current one is still unused.
+  // The previous step's code, so the current one is still unused. At the end of a step it would arrive too late.
+  const left = 30_000 - (Date.now() % 30_000);
+  if (left < 1_000) await sleep(left);
   const answer = await b.post('/v1/me/mfa/totp/confirm', { code: code(-1) });
   expect(answer.status).toBe(200);
   return { code, recoveryCodes: (answer.body as { recoveryCodes: string[] }).recoveryCodes };
@@ -314,6 +318,17 @@ describe('sessions', () => {
     expect((await b.get('/v1/me')).status).toBe(200);
   });
 
+  test('all others can be ended together', async () => {
+    const { b, email } = await signUp();
+    const others = [browser(), browser()];
+    for (const other of others) await login(other, email);
+    const work = async () =>
+      (await Promise.all([b, ...others].map((one) => one.get('/v1/me')))).map(({ status }) => status);
+    expect(await work()).toEqual([200, 200, 200]);
+    expect((await b.send('DELETE', '/v1/me/sessions')).status).toBe(200);
+    expect(await work()).toEqual([200, 401, 401]);
+  });
+
   test('of a suspended user stop working', async () => {
     const { b, email, userId } = await signUp();
     await admin.query(`UPDATE identity.users SET status = 'suspended' WHERE id = $1`, [userId]);
@@ -415,6 +430,28 @@ describe('passwords', () => {
     await mailTo(email, /was changed/);
   });
 
+  test('asking for a reset tells nobody whether an address is registered', async () => {
+    const [{ email }, unknown] = [await signUp(), newEmail()];
+    const [known, other] = await Promise.all(
+      [email, unknown].map((address) => browser().post('/v1/auth/password/forgot', { email: address })),
+    );
+    expect([other?.status, other?.body]).toEqual([known?.status, known?.body]);
+    expect(await count('identity.users WHERE email = $1', [unknown])).toBe(0);
+  });
+
+  test('one that was saved with weaker settings is saved again at the next sign-in', async () => {
+    const { email, userId } = await signUp();
+    const weak = await hash(goodPassword, { memoryCost: 4096, timeCost: 1, parallelism: 1 });
+    await admin.query('UPDATE identity.password_credentials SET password_hash = $2 WHERE user_id = $1', [
+      userId,
+      weak,
+    ]);
+    // The second time with what the first one saved.
+    for (let i = 0; i < 2; i++) expect((await login(browser(), email)).status).toBe(200);
+    const saved = `identity.password_credentials WHERE user_id = $1 AND password_hash LIKE '%$m=19456,t=2,p=1$%'`;
+    expect(await count(saved, [userId])).toBe(1);
+  });
+
   test('a reset link cannot finish a registration', async () => {
     const { email } = await signUp();
     await browser().post('/v1/auth/password/forgot', { email });
@@ -496,6 +533,22 @@ describe('two-step sign-in', () => {
     expect(await use()).toBe(200);
     expect(await use()).toBe(401);
     expect((await b.get('/v1/me')).body.recoveryCodesLeft).toBe(9);
+  });
+
+  test('new recovery codes need recent proof, and end the old ones', async () => {
+    const { b, email, userId } = await signUp();
+    const renew = () => b.post('/v1/me/mfa/recovery-codes');
+    expect((await renew()).body).toMatchObject({ code: 'rule_violated' });
+    const { recoveryCodes: old } = await turnOnMfa(b);
+    await age(userId);
+    expect((await renew()).body).toMatchObject({ code: 'reauthentication_required' });
+    expect((await b.post('/v1/me/reauthenticate', { code: old[0] })).status).toBe(200);
+    const { recoveryCodes } = (await renew()).body as { recoveryCodes: string[] };
+    expect(new Set([...old, ...recoveryCodes]).size).toBe(20);
+    const c = browser();
+    await login(c, email);
+    expect((await c.post('/v1/auth/login/mfa', { code: old[1] })).status).toBe(401);
+    expect((await c.post('/v1/auth/login/mfa', { code: recoveryCodes[0] })).status).toBe(200);
   });
 
   test('a trusted browser skips it, but not for sensitive changes', async () => {

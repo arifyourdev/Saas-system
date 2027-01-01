@@ -38,9 +38,8 @@ export function useTaskCache() {
     },
     /** After a change that affects more than the task itself. */
     recount: (projectId: string) => {
-      const project = keys.project(projectId);
-      const { board, detail, milestones, summary, activity } = project;
-      for (const queryKey of [board, detail, milestones, summary, activity, keys.tasks]) {
+      const { board, progress, summary, activity } = keys.project(projectId);
+      for (const queryKey of [board, progress, summary, activity, keys.tasks]) {
         void queryClient.invalidateQueries({ queryKey });
       }
     },

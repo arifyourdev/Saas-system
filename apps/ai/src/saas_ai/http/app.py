@@ -141,7 +141,7 @@ def create_app(
         org_id: UUID,
         user_id: UUID,
         limit: Annotated[int, Query(ge=1, le=100)],
-        cursor: Annotated[str | None, Query(max_length=200)] = None,
+        cursor: Annotated[str | None, Query(max_length=500)] = None,  # as in the API that people use
     ) -> dict[str, Any]:
         return await conversations.page(org_id, user_id, limit=limit, cursor=cursor)
 

@@ -23,7 +23,7 @@ import { useMilestones } from './queries';
 
 export function MilestonesPage() {
   const { project, may } = useProjectState();
-  const milestones = useMilestones(project.id);
+  const milestones = useMilestones(project.id, 'progress');
   const creating = useOpen();
   const mayManage = may('milestone.manage');
   const create = mayManage ? (

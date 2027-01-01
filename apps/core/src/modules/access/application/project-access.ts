@@ -8,6 +8,7 @@ import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 import type { TenantTx } from '../../../platform/database/core-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
 
@@ -21,50 +22,36 @@ export async function readProjectPermissions(
   access: OrgAccess,
   projectId: string,
 ): Promise<ReadonlySet<ProjectPermission>> {
-  const project = await findProject(tx, access.orgId, projectId);
-  return project ? await permissionsIn(tx, access, project) : new Set();
+  const project = await findProject(tx, access, sql`${projectId}::uuid`);
+  return project ? permissionsIn(access, project) : new Set();
 }
 
-interface FoundProject {
-  id: string;
-  visibility: string;
-  archived_at: Date | null;
-}
-
-const findProject = (tx: TenantTx, orgId: string, projectId: string): Promise<FoundProject | undefined> =>
+/** The project, with what the caller's own roles in it allow. In one query, because most requests begin with it. */
+const findProject = (tx: TenantTx, access: OrgAccess, id: RawBuilder<string>) =>
   tx
-    .selectFrom('projects')
-    .select(['id', 'visibility', 'archived_at'])
-    .where('org_id', '=', orgId)
-    .where('id', '=', projectId)
-    .where('deleted_at', 'is', null)
+    .selectFrom('projects as p')
+    .modifyFront(keepPlan)
+    .select([
+      'p.id',
+      'p.visibility',
+      'p.archived_at',
+      sql<string[]>`array(select distinct rp.permission_key from core.role_permissions rp
+        where rp.org_id = p.org_id and rp.role_id in (${rolesIn(sql`${access.userId}`)}))`.as('granted'),
+    ])
+    .where('p.org_id', '=', access.orgId)
+    .where('p.id', '=', id)
+    .where('p.deleted_at', 'is', null)
     .executeTakeFirst();
 
-async function permissionsIn(
-  tx: TenantTx,
-  access: OrgAccess,
-  project: FoundProject,
-): Promise<ReadonlySet<ProjectPermission>> {
-  const projectId = project.id;
+type FoundProject = NonNullable<Awaited<ReturnType<typeof findProject>>>;
+
+function permissionsIn(access: OrgAccess, project: FoundProject): ReadonlySet<ProjectPermission> {
   if (access.permissions.has('project.manage_all')) return new Set(projectPermissions);
 
-  const { rows } = await sql<{ permission_key: string }>`
-    SELECT DISTINCT rp.permission_key
-    FROM (
-      SELECT pm.role_id FROM core.project_members pm
-      WHERE pm.org_id = ${access.orgId} AND pm.project_id = ${projectId} AND pm.user_id = ${access.userId}
-      UNION
-      SELECT pt.role_id FROM core.project_teams pt
-      JOIN core.team_members tm ON tm.org_id = pt.org_id AND tm.team_id = pt.team_id
-      WHERE pt.org_id = ${access.orgId} AND pt.project_id = ${projectId} AND tm.user_id = ${access.userId}
-    ) granted
-    JOIN core.role_permissions rp ON rp.org_id = ${access.orgId} AND rp.role_id = granted.role_id`.execute(
-    tx,
-  );
   const permissions = new Set(
     z
       .array(permissionSchema)
-      .parse(rows.map((row) => row.permission_key))
+      .parse(project.granted)
       .filter((key) => (projectPermissions as readonly string[]).includes(key)) as ProjectPermission[],
   );
   if (project.visibility === 'org' && access.permissions.has('project.read_open'))
@@ -116,6 +103,7 @@ const rolesIn = (userId: RawBuilder<unknown>) => sql`
 export async function readVisibleProjectIds(tx: TenantTx, access: OrgAccess): Promise<string[]> {
   const rows = await tx
     .selectFrom('projects as p')
+    .modifyFront(keepPlan)
     .select('p.id')
     .where('p.org_id', '=', access.orgId)
     .where('p.deleted_at', 'is', null)
@@ -190,12 +178,22 @@ export async function requireInProject(
   projectId: string,
   permission: ProjectPermission,
 ): Promise<ReadonlySet<ProjectPermission>> {
-  const project = await findProject(tx, access.orgId, projectId);
-  const permissions = project && (await permissionsIn(tx, access, project));
+  return (await requireInProjectOf(tx, access, sql`${projectId}::uuid`, permission)).permissions;
+}
+
+/** The same check for something in a project. `id` is a subquery that finds the project, or nothing. */
+export async function requireInProjectOf(
+  tx: TenantTx,
+  access: OrgAccess,
+  id: RawBuilder<string>,
+  permission: ProjectPermission,
+): Promise<{ projectId: string; permissions: ReadonlySet<ProjectPermission> }> {
+  const project = await findProject(tx, access, id);
+  const permissions = project && permissionsIn(access, project);
   if (!permissions || permissions.size === 0) throw new AppError('not_found');
   if (!permissions.has(permission)) throw new AppError('forbidden');
   if (project.archived_at && !whileArchived.includes(permission)) {
     throw new AppError('rule_violated', 'This project is archived. Restore it to make changes');
   }
-  return permissions;
+  return { projectId: project.id, permissions };
 }

@@ -173,6 +173,8 @@ const apiSchema = z
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(3000),
     /** For each signed-in person. The limit of an organization comes from its plan. */
     USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+    /** In progress in one process. Beyond this it answers "busy, try again shortly", from half of it to reports. */
+    MAX_REQUESTS_AT_ONCE: z.coerce.number().int().positive().default(100),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     CORS_ORIGINS: origins,
     /** One, or two separated by a comma while replacing it. */

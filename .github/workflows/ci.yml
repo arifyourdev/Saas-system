@@ -62,6 +62,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @saas/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      # The same requests every time, so a failure comes from the change. Every night there are others: nightly.yml.
+      - name: Unusual requests to every endpoint
+        run: node apps/web/e2e/fuzz.ts
       # Shows every step of a failed test, with pictures. Its data is made up.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

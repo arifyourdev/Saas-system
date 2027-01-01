@@ -13,6 +13,7 @@
 | 9. Subscriptions and billing | Approved 2026-12-28: [guide](billing/README.md) |
 | 11. Web app, before Milestone 10 | Approved 2026-12-28: [guide](web/README.md) |
 | 10. AI assistant | Approved 2026-12-28: [guide](ai/README.md) |
+| 12. Testing and performance | Approved 2027-01-01: [testing](testing/README.md), [performance](performance/README.md) |
 
 ## Read in this order
 
@@ -50,6 +51,8 @@
 | [0019](adr/0019-browser-talks-to-the-api.md) | The browser talks to the API, and the web server holds no session |
 | [0020](adr/0020-core-starts-runs-and-makes-changes.md) | The core starts every AI run and makes every change |
 | [0021](adr/0021-openai.md) | OpenAI for the model and the vectors |
+| [0022](adr/0022-statements-under-load.md) | Kept query plans, and transactions that start together with their first query |
+| [0023](adr/0023-overload.md) | A server refuses what is too much, instead of letting everybody wait |
 
 ## Evidence
 

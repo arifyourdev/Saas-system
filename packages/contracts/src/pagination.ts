@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { text } from './text.js';
+
 /** Query for any list. The cursor is opaque: pass back nextCursor from the previous page. */
 export const pageQuerySchema = z.object({
   cursor: z.string().max(500).optional(),
@@ -8,4 +10,4 @@ export const pageQuerySchema = z.object({
 export type PageQuery = z.infer<typeof pageQuerySchema>;
 
 /** Text to look for in names. */
-export const searchTextSchema = z.string().trim().min(1).max(100);
+export const searchTextSchema = text(100);

@@ -20,10 +20,35 @@ export const detailsSchema = z.object({
 export type Details = z.infer<typeof detailsSchema>;
 
 /**
- * Someone's own notifications. Leaves out what they can no longer open, so losing access to a project also takes
- * away the titles in here.
+ * The IDs of someone's own notifications. Leaves out what they can no longer open, so losing access to a project also
+ * takes away the titles in here.
+ *
+ * Reads nothing but the notifications, so PostgreSQL can walk through them from the newest and stop after one page.
+ * Joined with their projects and tasks it read all of them each time, and sorted them afterwards. OFFSET 0 makes it look
+ * up the tasks one by one. If it may choose, it reads all tasks of the organization for someone with many notifications.
  */
-export const selectNotifications = (tx: TenantTx, access: OrgAccess) =>
+export const ownNotifications = (tx: TenantTx, access: OrgAccess) =>
+  tx
+    .selectFrom('notifications as n')
+    .select('n.id')
+    .where('n.org_id', '=', access.orgId)
+    .where('n.recipient_user_id', '=', access.userId)
+    // While a new release starts, the worker can already write types that this process does not know.
+    .where('n.type', 'in', notificationTypes)
+    .where(
+      sql<SqlBool>`(n.project_id is null or n.project_id in (
+          select p.id from core.projects p
+          where p.org_id = ${access.orgId} and p.deleted_at is null and ${visibleProject(access)}))
+        and (n.task_id is null or exists (
+          select from core.tasks t where t.org_id = n.org_id and t.id = n.task_id and t.deleted_at is null offset 0))`,
+    );
+
+/** What a list shows about the picked notifications. Nothing in here checks access. */
+export const selectNotifications = (
+  tx: TenantTx,
+  orgId: string,
+  picked: ReturnType<typeof ownNotifications>,
+) =>
   tx
     .selectFrom('notifications as n')
     .leftJoin('projects as p', (join) =>
@@ -31,18 +56,12 @@ export const selectNotifications = (tx: TenantTx, access: OrgAccess) =>
     )
     .leftJoin('tasks as t', (join) => join.onRef('t.org_id', '=', 'n.org_id').onRef('t.id', '=', 'n.task_id'))
     .leftJoin('identity.users as a', 'a.id', 'n.actor_user_id')
+    .where('n.org_id', '=', orgId)
+    .where('n.id', 'in', picked)
     .select(['n.id', 'n.type', 'n.data', 'n.created_at', 'n.read_at'])
     .select(['n.actor_user_id', 'a.display_name as actor_name'])
     .select(['n.project_id', 'p.key as project_key', 'p.name as project_name'])
-    .select(['n.task_id', 't.number as task_number', 't.title as task_title'])
-    .where('n.org_id', '=', access.orgId)
-    .where('n.recipient_user_id', '=', access.userId)
-    // While a new release starts, the worker can already write types that this process does not know.
-    .where('n.type', 'in', notificationTypes)
-    .where(
-      sql<SqlBool>`(n.project_id is null or (p.deleted_at is null and ${visibleProject(access)}))
-        and (n.task_id is null or t.deleted_at is null)`,
-    );
+    .select(['n.task_id', 't.number as task_number', 't.title as task_title']);
 
 type NotificationRow = Awaited<ReturnType<ReturnType<typeof selectNotifications>['executeTakeFirstOrThrow']>>;
 

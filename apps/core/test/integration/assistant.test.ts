@@ -5,6 +5,7 @@ import type { AiUsage, Change, Proposal } from '@saas/contracts';
 import { beforeAll, describe, expect, inject, test, vi } from 'vitest';
 
 import { FollowRuns, IndexContent, RemindOfProposal } from '../../src/modules/ai-gateway/index.js';
+import { CoreDb } from '../../src/platform/database/core-db.js';
 import { deliverOnce } from '../../src/platform/events/consumer-runner.js';
 import type { AnyConsumer, DomainEvent } from '../../src/platform/events/event.js';
 import type { FakeSource } from './fake-ai.js';
@@ -207,21 +208,26 @@ describe('credits', () => {
     const accepted = await one.b.post(`${at}/ai/proposals/${proposalId}/accept`, { changes });
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
     const told = async () => {
+      const { decisions } = await service('decisions');
+      return (decisions as Record<string, unknown>[]).filter(({ runId }) => runId === run.id);
+    };
+    const tellAgain = async () => {
       const event = { type: 'ai.proposal_decided', aggregateId: proposalId, orgId: made.id };
       await deliver(FollowRuns, event);
-      const { decisions } = await service('decisions');
-      return (decisions as Record<string, unknown>[]).filter(({ runId }) => runId === run.id).at(-1);
+      return (await told()).at(-1);
     };
-    // What is left is given to it. Being told twice does not take more.
-    expect(await told()).toMatchObject({ status: 'applied', maxCostMicros: 100_000 });
-    expect(await told()).toMatchObject({ maxCostMicros: 100_000 });
+    // The worker gives it what is left. Being told twice does not take more.
+    await expect
+      .poll(told, { timeout: 10_000 })
+      .toMatchObject([{ status: 'applied', maxCostMicros: 100_000 }]);
+    expect(await tellAgain()).toMatchObject({ maxCostMicros: 100_000 });
     expect(await counter(made.id)).toEqual({ used: 0, reserved: 60 });
 
     // With nothing left, it is told to end.
     await end(run.id, waiting, made.id);
     await end(other.body.id as string, { costMicros: 500_000 }, made.id);
     await setLimit(made.id, 'ai_credits_per_month', 55);
-    expect(await told()).toMatchObject({ maxCostMicros: null });
+    expect(await tellAgain()).toMatchObject({ maxCostMicros: null });
     expect(await counter(made.id)).toEqual({ used: 53, reserved: 0 });
   });
 
@@ -408,6 +414,16 @@ describe('what the assistant can read', () => {
     });
     await ana.b.send('PUT', `${base}/tasks/${second.id}/blockers/${first.id}`);
     await ana.b.post(`${base}/tasks/${second.id}/comments`, { body: 'Use the new logo' });
+    for (const [name, status] of [
+      ['logo.svg', 'clean'],
+      ['not-checked-yet.svg', 'pending'],
+    ]) {
+      await admin.query(
+        `INSERT INTO core.attachments (org_id, task_id, uploaded_by, file_name, content_type, size_bytes, storage_key, scan_status)
+         VALUES ($1::uuid, $2, $3, $4, 'image/svg+xml', 1, 'org/' || $1 || '/' || gen_random_uuid(), $5)`,
+        [org.id, second.id, ana.userId, name, status],
+      );
+    }
     const { id, token } = await begin(ana, { feature: 'chat', text: 'Hi' });
     expect((await tool(token, 'get_task', { task: second.key.toLowerCase() })).body).toMatchObject({
       key: second.key,
@@ -416,6 +432,7 @@ describe('what the assistant can read', () => {
       openBlockers: 1,
       waitsFor: [{ key: first.key, title: 'Design', assignee: 'Ana' }],
       latestComments: [{ author: 'Ana', text: 'Use the new logo' }],
+      files: ['logo.svg'],
     });
     expect((await tool(token, 'get_project', { project: key })).body).toMatchObject({
       milestones: [{ id: milestone.id, name: 'Beta', openTasks: 1 }],
@@ -426,11 +443,16 @@ describe('what the assistant can read', () => {
       each((await tool(token, 'search_tasks', { project: key, ...input })).body.tasks, 'key');
     expect(await search({ blocked: true })).toEqual([second.key]);
     expect(await search({ assignee: 'ana' })).toEqual([first.key]);
+    expect(await search({ assignee: 'me' })).toEqual([first.key]);
     expect(await search({ assignee: 'none' })).toEqual([second.key]);
     expect(await search({ priority: 'high' })).toEqual([first.key]);
     expect(await search({ dueTo: '2027-01-31' })).toEqual([second.key]);
+    expect(await search({ dueFrom: '2027-01-16' })).toEqual([]);
     expect(await search({ state: 'closed' })).toEqual([]);
     expect((await tool(token, 'search_tasks', { assignee: 'Nobody Such' })).status).toBe(422);
+    // Both Ana and Olga have an "a". The model has to say whom it means.
+    const several = await tool(token, 'search_tasks', { assignee: 'a' });
+    expect([several.status, several.body.detail]).toEqual([422, expect.stringContaining(owner.userId)]);
     expect((await tool(token, 'search_tasks', { sql: 'drop' })).status).toBe(400);
     await end(id);
   });
@@ -480,6 +502,24 @@ describe('what the assistant can read', () => {
     expect(facts.importantTasksWithoutAssignee).toEqual([expect.objectContaining({ key: waiting.key })]);
     await end(mine.id);
   });
+
+  test('waits in the line for heavy work where it means reading thousands of tasks', async () => {
+    const { id: projectId } = await project(ana.b, 'Large');
+    for (const [request, name, input] of [
+      [{ feature: 'delay_analysis', projectId }, 'project_facts', { days: 7 }],
+      [{ feature: 'chat', text: 'Hi' }, 'search_tasks', {}],
+    ] as const) {
+      const { id, token } = await begin(ana, request);
+      const tenant = vi.spyOn(app.get(CoreDb, { strict: false }), 'tenant');
+      expect((await tool(token, name, input)).status).toBe(200);
+      expect(
+        tenant.mock.calls.some(([, , options]) => options?.heavy),
+        name,
+      ).toBe(true);
+      tenant.mockRestore();
+      await end(id);
+    }
+  });
 });
 
 describe('suggestions', () => {
@@ -515,6 +555,19 @@ describe('suggestions', () => {
     (await person.b.get(`${base}/ai/proposals/${id}`)).body as Proposal;
   const decide = (person: Person, id: string, changes?: Change[]) =>
     person.b.post(`${base}/ai/proposals/${id}/${changes ? 'accept' : 'reject'}`, changes ? { changes } : {});
+  /** What the worker tells the AI service about the decision, in words that the model reads. */
+  const told = (runId: string) =>
+    vi.waitFor(
+      async () => {
+        const { decisions } = await service(`run/${runId}`);
+        const decision = (decisions as { runId: string; status: string; text: string }[]).find(
+          (one) => one.runId === runId,
+        );
+        if (!decision) throw new Error('nothing said yet');
+        return decision;
+      },
+      { timeout: 10_000 },
+    );
 
   test('change nothing until accepted, and then everything in the right order', async () => {
     const { id: projectId, key } = await project(ana.b, 'Planned');
@@ -549,6 +602,10 @@ describe('suggestions', () => {
     const build = (data as { id: string; title: string }[]).find((one) => one.title === 'BUILD');
     const detail = (await ana.b.get(`${base}/tasks/${build?.id}`)).body;
     expect(each(detail.blockedBy, 'title').sort()).toEqual(['DESIGN', 'Kick-off']);
+    // Both links at once. A large plan has two thousand, and one by one they kept the board locked for 25 seconds.
+    expect(
+      await count(`core.outbox_events WHERE aggregate_id = $1 AND type = 'task.updated'`, [build?.id]),
+    ).toBe(1);
     expect(detail).toMatchObject({ assignee: { userId: ana.userId }, subtasks: { total: 1 } });
     expect(detail.milestoneId).not.toBeNull();
     const { data: history } = (await ana.b.get(`${base}/tasks/${build?.id}/activity`)).body;
@@ -557,19 +614,26 @@ describe('suggestions', () => {
       await count(`core.audit_logs WHERE target_id = $1 AND action = 'ai_proposal.accepted'`, [proposalId]),
     ).toBe(1);
 
-    // The worker tells the AI service, once, in words that the model reads.
-    const told = await vi.waitFor(
-      async () => {
-        const { decisions } = await service(`run/${run.id}`);
-        const decision = (decisions as { runId: string; text: string }[]).find(
-          ({ runId }) => runId === run.id,
-        );
-        expect(decision).toMatchObject({ proposalId, status: 'applied' });
-        return decision;
-      },
-      { timeout: 10_000 },
-    );
-    expect(told?.text).toContain(`design is now ${key}-`);
+    expect(await told(run.id)).toMatchObject({
+      ...{ proposalId, status: 'applied' },
+      text: expect.stringContaining(`design is now ${key}-`),
+    });
+    await end(run.id);
+  });
+
+  test('can be turned down, which changes nothing and is the end of it', async () => {
+    const { id: projectId, key } = await project(ana.b, 'Unwanted');
+    const { run, answer } = await suggest(ana, 'propose_tasks', projectId, {
+      project: key,
+      tasks: [item('a')],
+    });
+    const { proposalId } = answer.body as { proposalId: string };
+    const { changes } = await read(ana, proposalId);
+    // Clicking twice does no harm.
+    for (let i = 0; i < 2; i++) expect((await decide(ana, proposalId)).body.status).toBe('rejected');
+    expect((await decide(ana, proposalId, changes)).body.code).toBe('rule_violated');
+    expect((await ana.b.get(`${base}/tasks?projectId=${projectId}`)).body.data).toEqual([]);
+    expect((await told(run.id)).text).toMatch(/rejected these suggestions/);
     await end(run.id);
   });
 
@@ -618,7 +682,7 @@ describe('suggestions', () => {
     await end(run.id);
   });
 
-  test('to change a task are not applied over what someone did meanwhile', async () => {
+  test('to change a task are made when accepted, but not over what someone did meanwhile', async () => {
     const { id: projectId, key } = await project(ana.b, 'Changed');
     const one = await task(ana.b, projectId, 'One');
     const { run, answer } = await suggest(ana, 'propose_updates', projectId, {
@@ -633,6 +697,24 @@ describe('suggestions', () => {
     expect(refused.body.errors[0].message).toMatch(/changed this task/);
     expect((await ana.b.get(`${base}/tasks/${one.id}`)).body.priority).toBe('low');
     await end(run.id);
+
+    const wanted = { priority: 'urgent', dueDate: '2027-03-01' };
+    const again = await suggest(ana, 'propose_updates', projectId, {
+      project: key,
+      updates: [change(one.key, { ...wanted, assigneeId: ana.userId })],
+    });
+    const { proposalId: second } = again.answer.body as { proposalId: string };
+    const made = await decide(ana, second, (await read(ana, second)).changes);
+    expect(made.body).toMatchObject({
+      status: 'applied',
+      outcome: { created: [], updated: [{ key: one.key, title: 'One' }] },
+    });
+    expect((await ana.b.get(`${base}/tasks/${one.id}`)).body).toMatchObject({
+      ...wanted,
+      assignee: { userId: ana.userId },
+    });
+    expect((await told(again.run.id)).text).toContain(`Changed:\n- ${one.key} One`);
+    await end(again.run.id);
   });
 
   test('belong to one person, who must still have the right to make the changes', async () => {
@@ -649,15 +731,24 @@ describe('suggestions', () => {
     await joinProject(org, projectId, ana.userId, 'project_viewer');
     expect((await decide(ana, proposalId, changes)).status).toBe(403);
     expect((await ana.b.get(`${base}/tasks?projectId=${projectId}`)).body.data).toEqual([]);
-    // Without the right to assign, the model is told before anyone sees the suggestion.
-    await joinProject(org, projectId, ana.userId, 'developer');
-    const second = await suggest(ana, 'propose_tasks', projectId, {
-      project: key,
-      tasks: [item('a', { assigneeId: ana.userId })],
-    });
-    const { permissions } = (await ana.b.get(`${base}/projects/${projectId}`)).body;
-    expect(second.answer.status).toBe((permissions as string[]).includes('task.assign') ? 200 : 403);
-    for (const id of [run.id, second.run.id]) await end(id);
+    // Without the right to assign or to plan milestones, the model is told before anyone sees the suggestion.
+    const permissions = ['project.read', 'task.create'];
+    const { id: roleId } = (await owner.b.post(`${base}/roles`, { scope: 'project', name: 'W', permissions }))
+      .body as { id: string };
+    await owner.b.send('PUT', `${base}/projects/${projectId}/members/${ana.userId}`, { roleId });
+    const beyond = [
+      await suggest(ana, 'propose_tasks', projectId, {
+        project: key,
+        tasks: [item('a', { assigneeId: ana.userId })],
+      }),
+      await suggest(ana, 'propose_plan', projectId, {
+        project: key,
+        milestones: [{ ref: 'm1', name: 'Beta', description: '', dueDate: null }],
+        tasks: [item('a')],
+      }),
+    ];
+    expect(beyond.map((one) => one.answer.status)).toEqual([403, 403]);
+    for (const { id } of [run, ...beyond.map((one) => one.run)]) await end(id);
   });
 
   test('end with their run, are too late after a week, and wait with a reminder', async () => {

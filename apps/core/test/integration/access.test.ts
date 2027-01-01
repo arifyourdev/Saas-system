@@ -290,6 +290,17 @@ describe('who may do what', () => {
     }
   });
 
+  test('the API description says which routes need a token', () => {
+    const { components, paths } = buildOpenApi(app);
+    expect(Object.keys(components?.securitySchemes ?? {})).toEqual(['bearer']);
+    const open = Object.entries(paths).flatMap(([path, item]) =>
+      [item.get, item.post, item.put, item.patch, item.delete].flatMap((operation) =>
+        operation && !operation.security ? [path.split('/')[2]] : [],
+      ),
+    );
+    expect(new Set(open)).toEqual(new Set(['auth', 'plans', 'webhooks', 'invitations']));
+  });
+
   test.each(matrix)('$route', async ({ route, allowed, body, ends }) => {
     for (const role of orgRoles) {
       // A route that ends the organization or the membership gets one to spare.

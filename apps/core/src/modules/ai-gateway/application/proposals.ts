@@ -18,7 +18,7 @@ import type { OrgAccess, RunAccess } from '../../../platform/http/access.js';
 import { requireInProject } from '../../access/index.js';
 import { recordAudit } from '../../audit/index.js';
 import { createMilestone } from '../../projects/index.js';
-import { addBlocker, createTask, updateTask } from '../../tasks/index.js';
+import { addBlockers, createTask, updateTask } from '../../tasks/index.js';
 import { inOrder } from '../domain/changes.js';
 import type { SuggestedUpdates, Suggestion } from '../domain/suggestion.js';
 import { checkChanges, mentionedIn, toChanges } from './suggestions.js';
@@ -252,11 +252,9 @@ async function apply(
     });
   }
   for (const { change, index } of inOrder(changes)) {
-    if (change.type !== 'create_task') continue;
-    const id = made.get(change.ref) ?? '';
-    for (const link of change.after) {
-      await naming(index, () => addBlocker(tx, access, id, idOf(link) ?? ''));
-    }
+    if (change.type !== 'create_task' || change.after.length === 0) continue;
+    const blockers = change.after.map((link) => idOf(link) ?? '');
+    await naming(index, () => addBlockers(tx, access, made.get(change.ref) ?? '', blockers));
   }
   return outcome;
 }

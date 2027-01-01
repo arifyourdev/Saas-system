@@ -3,14 +3,22 @@ import type { Board, BoardQuery, MoveTask, StatusCategory, TaskDetail } from '@s
 import { sql } from 'kysely';
 
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
-import { readPage } from '../../../platform/http/page.js';
+import { encodeCursor } from '../../../platform/http/cursor.js';
 import { readVisibleProjectIds, requireInProject } from '../../access/index.js';
 import { rankBetween } from '../domain/rank.js';
 import { recordActivity } from './activity.js';
-import { filterTasks, readTask, requireInTask, selectTasks, toTask } from './task-queries.js';
+import {
+  filterTasks,
+  readTask,
+  requireInTask,
+  selectTasks,
+  toTask,
+  type TaskFilter,
+} from './task-queries.js';
 import { readStatuses, readStatus } from './workflow-queries.js';
 
 /** For a list in the order of the board. The columns of a project share one sequence of positions each. */
@@ -25,8 +33,10 @@ export class Boards {
       await requireInProject(tx, access, projectId, 'project.read');
       const visible = await readVisibleProjectIds(tx, access);
       const statuses = await readStatuses(tx, access.orgId, projectId);
+      const everything = Object.values(filter).every((value) => value === undefined);
       const totals = await tx
         .selectFrom('tasks as t')
+        .$if(everything, (query) => query.modifyFront(keepPlan))
         .select(['t.status_id', sql<number>`count(*)::int`.as('n')])
         .where('t.org_id', '=', access.orgId)
         .where('t.project_id', '=', projectId)
@@ -34,15 +44,19 @@ export class Boards {
         .where(filterTasks(access, filter))
         .groupBy('t.status_id')
         .execute();
-      const columns: Board['columns'] = [];
-      for (const status of statuses) {
-        const query = selectTasks(tx, access.orgId, [projectId], visible)
-          .where('t.status_id', '=', status.id)
-          .where(filterTasks(access, filter));
-        const { rows, nextCursor } = await readPage(query, { limit }, boardOrder);
-        const total = totals.find((row) => row.status_id === status.id)?.n ?? 0;
-        columns.push({ status, total, tasks: rows.map(toTask), nextCursor });
-      }
+      const tasks = await selectTops(tx, access, projectId, visible, limit + 1, filter)
+        .$if(everything, (query) => query.modifyFront(keepPlan))
+        .execute();
+      const columns = statuses.map((status) => {
+        const rows = tasks.filter((task) => task.status_id === status.id);
+        const last = rows.length > limit ? rows[limit - 1] : undefined;
+        return {
+          status,
+          total: totals.find((row) => row.status_id === status.id)?.n ?? 0,
+          tasks: rows.slice(0, limit).map(toTask),
+          nextCursor: last ? encodeCursor({ position: last.rank, id: last.id }) : null,
+        };
+      });
       return { columns };
     });
   }
@@ -108,6 +122,26 @@ export class Boards {
       return await readTask(tx, access, place);
     });
   }
+}
+
+/** The first tasks of every column, in the order of the board. */
+function selectTops(
+  tx: TenantTx,
+  access: OrgAccess,
+  projectId: string,
+  visible: readonly string[],
+  perColumn: number,
+  filter: TaskFilter,
+) {
+  const tops = sql`
+    select top.id from core.workflow_statuses s cross join lateral (
+      select t.id from core.tasks t
+      where t.org_id = ${access.orgId} and t.project_id = ${projectId} and t.status_id = s.id
+        and t.deleted_at is null and ${filterTasks(access, filter)}
+      order by t.rank, t.id limit ${perColumn}
+    ) top
+    where s.org_id = ${access.orgId} and s.project_id = ${projectId}`;
+  return selectTasks(tx, access.orgId, tops, visible).select('t.rank').orderBy('t.rank').orderBy('t.id');
 }
 
 export const isClosed = (category: StatusCategory): boolean =>

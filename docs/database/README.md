@@ -1,6 +1,6 @@
 # Database design
 
-Milestone 2. PostgreSQL 18, 65 tables in three schemas, built by 14 SQL migrations.
+Milestone 2, extended by every milestone since. PostgreSQL 18, 68 tables in three schemas, built by 23 SQL migrations.
 
 - [Table reference and ER diagrams](tables.md): every column, key, index and check, generated from the database
 - [Migrations](../../db/migrations) and [role setup](../../db/bootstrap/00_roles.sql)
@@ -152,7 +152,20 @@ plan test passed at 100,000 tasks. At 1 million, PostgreSQL chose it for boards 
 then run `/db/tools/explain.sql` from `/db/tools`.
 
 `tasks` has 11 indexes, as large together as the table itself, and each one slows writes a little. At the planned peak of 60 writes a second that is
-affordable. Milestone 12 will use real usage statistics to remove any that are not earning their place.
+affordable. In the 15-minute load test of Milestone 12 every one of them was used, so none was removed.
+
+### What the load tests changed
+
+| Finding | Change |
+|---|---|
+| PostgreSQL takes columns as unrelated. It expected one task in a project of 10,000, so all indexes looked equally good | Extended statistics on `org_id`, `project_id` and `status_id` |
+| Planning a board took twice as long as reading it | Queries that read by a complete key keep their plan. [ADR 0022](../adr/0022-statements-under-load.md) |
+| The board asked once for each column | One query reads the top of all columns. 29 ms became 3 |
+| Joining names before choosing the page read every matching task | Lists pick their page from the tasks alone and look up names after that |
+| A word found in 100,000 tasks took a second to rank | A word that is common among the newest tasks is ranked among its newest 1,000 matches. A rare one is searched completely |
+
+A kept plan is made for an organization of average size. Before marking a query, `pnpm load plans` compares it with a fresh plan, in an
+organization with a million tasks and in one with 42.
 
 There is no approximate vector index. Search by meaning compares every piece of text of the organization, which
 takes about 0.2 seconds for 50,000 pieces. An approximate index answered in 4 ms and missed 13 to 29% of the
@@ -160,9 +173,13 @@ nearest pieces, without any error. [ADR 0011](../adr/0011-vector-search.md) has 
 
 ## Connections
 
+PgBouncer keeps up to 30 connections to PostgreSQL for `app_core` and 10 for each other role. At 300 requests a second, 3.4 were in use on
+average. All pools together must stay below `max_connections`, which is 100 by default.
+
 `app_core` connects through PgBouncer in transaction mode. Session features such as `LISTEN`, plain `SET` and
 session advisory locks are unavailable. Migrations connect directly. Each role has a statement timeout, and a
-transaction left idle is ended, so one stuck request cannot hold locks for long.
+transaction left idle is ended, so one stuck request cannot hold locks for long. If the computer of the database disappears,
+[both sides of PgBouncer notice within seconds](../backend/README.md#decisions-worth-knowing).
 
 ## Transactions, locks and deadlocks
 
@@ -208,6 +225,7 @@ Down migrations are for development. In production, fix problems with a new migr
 | `090_notifications.sql` | Who may change notifications, their clean-up, and what is told about sessions |
 | `100_concurrency.sh` | Races, and tenant leaks through PgBouncer, with a deliberate leak to prove detection |
 | `200_plans.sql` | Main queries use their indexes on a 100,000-task tenant |
+| `210_search.sql` | Common and rare words, phrases and hidden projects in the search of a large tenant |
 
 ## Known limits
 

@@ -13,7 +13,13 @@ import { describeLimits, yearlySaving } from '@/features/billing/plan-text';
 import { describeNotification, notificationPath } from '@/features/notifications/notification-text';
 import { describeAction, describeDetails } from '@/features/settings/audit-text';
 import { describeActivity } from '@/features/tasks/activity-text';
-import { groupByDue, readFilters, toTaskQuery, withFilters } from '@/features/tasks/filters';
+import {
+  groupByDue,
+  readFilters,
+  toTaskQuery,
+  withFilters,
+  type TaskFilters,
+} from '@/features/tasks/filters';
 import { insertMention, mentionAt, stillMentioned } from '@/features/tasks/mentions';
 import { contentSecurityPolicy } from '@/lib/content-security-policy';
 import { explain } from '@/lib/explain';
@@ -79,6 +85,15 @@ describe('filters', () => {
       dueTo: '2030-03-05',
     });
     expect(toTaskQuery({ q: 'grid', sort: 'due' }, '2030-01-31').sort).toBeUndefined();
+  });
+  it('sort by due date over all projects only what is open', () => {
+    const closed = (filters: TaskFilters) =>
+      toTaskQuery({ sort: 'due', state: 'all', ...filters }, '2030-01-31').closed;
+    expect(closed({})).toBe('false');
+    expect(closed({ assignee: 'none' })).toBe('false');
+    expect(closed({ assignee: 'me' })).toBeUndefined();
+    expect(closed({ projectId: 'any' })).toBeUndefined();
+    expect(closed({ q: 'grid' })).toBeUndefined();
   });
   it('sort dates by how pressing they are, and leave out what is empty', () => {
     const due = (...days: (string | null)[]) => days.map((dueDate) => ({ dueDate }));

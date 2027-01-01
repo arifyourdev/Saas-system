@@ -7,6 +7,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      'load/.data/**',
       'apps/web/.next/**',
       'apps/web/next-env.d.ts',
       'apps/web/src/api/schema.d.ts',
@@ -39,6 +40,17 @@ export default tseslint.config(
             'Decorator > CallExpression[callee.name=/^(Body|Query|Param|Headers)$/]:not(:has(Property[key.name="schema"]))',
           message: 'Give the decorator a { schema }, or the input reaches the handler unchecked.',
         },
+        {
+          selector:
+            'CallExpression[callee.object.name=/^(sql|CompiledQuery)$/][callee.property.name=/^(raw|lit|literal)$/]',
+          message:
+            'Nothing is escaped in text that becomes SQL. Pass values as parameters, or say why this is safe.',
+        },
+        {
+          selector:
+            'JSXAttribute[name.name="dangerouslySetInnerHTML"], MemberExpression[property.name=/^(inner|outer)HTML$|^insertAdjacentHTML$/]',
+          message: 'Scripts in text would run. Let React show it, or the Markdown component.',
+        },
       ],
     },
   },
@@ -51,7 +63,7 @@ export default tseslint.config(
   },
   {
     // Started by hand, and talks to whoever started it.
-    files: ['apps/web/e2e/stack.ts'],
+    files: ['apps/web/e2e/stack.ts', 'load/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 import { orgPermissions, permissionSchema } from './permissions.js';
+import { optionalText, text } from './text.js';
 
 const scope = z.enum(['org', 'project']);
-const name = z.string().trim().min(1).max(60);
-const description = z.string().trim().max(500);
+const name = text(60);
+const description = optionalText(500);
 const permissions = z.array(permissionSchema).max(50);
 
 export const roleSchema = z

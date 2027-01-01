@@ -1,6 +1,9 @@
 -- Skewed test data: one very large tenant and many small ones. Runs as an administrator, bypassing policies.
 -- psql -v big_tasks=1000000 -v small_orgs=1000 -v small_tasks=200 -f volume.sql
+-- The first `medium_orgs` of the small ones get 30 people, 5 projects and 5 times the tasks. Left out, there are none.
 \set ON_ERROR_STOP on
+\if :{?medium_orgs} \else \set medium_orgs 0 \endif
+\if :{?small_people} \else \set small_people 8 \endif
 SET synchronous_commit = off;
 SET maintenance_work_mem = '256MB';
 SET search_path = core, extensions;
@@ -9,9 +12,10 @@ SET session_replication_role = replica;
 SELECT setseed(0.42);
 BEGIN;
 CREATE TEMP TABLE o AS
-  SELECT uuidv7() AS org_id, g AS n, CASE WHEN g = 1 THEN 500 ELSE 8 END AS people,
-    CASE WHEN g = 1 THEN 100 ELSE 2 END AS projects,
-    CASE WHEN g = 1 THEN :big_tasks ELSE :small_tasks END AS tasks
+  SELECT uuidv7() AS org_id, g AS n,
+    CASE WHEN g = 1 THEN 500 WHEN g <= 1 + :medium_orgs THEN 30 ELSE :small_people END AS people,
+    CASE WHEN g = 1 THEN 100 WHEN g <= 1 + :medium_orgs THEN 5 ELSE 2 END AS projects,
+    CASE WHEN g = 1 THEN :big_tasks WHEN g <= 1 + :medium_orgs THEN 5 * :small_tasks ELSE :small_tasks END AS tasks
   FROM generate_series(1, :small_orgs + 1) g;
 INSERT INTO organizations (id, slug, name) SELECT org_id, 'volume-' || n, 'Volume ' || n FROM o;
 INSERT INTO roles (org_id, system_key, scope, name) SELECT org_id, t.key, t.scope, t.name FROM o, role_templates t;

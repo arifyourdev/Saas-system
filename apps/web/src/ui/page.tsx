@@ -76,7 +76,8 @@ export function Row({ children, className }: { children: ReactNode; className?: 
 export function Table({ label, head, children }: { label: string; head: string[]; children: ReactNode }) {
   return (
     <div
-      className="overflow-x-auto rounded-lg border border-line bg-panel"
+      // `relative` keeps names for screen readers inside. Otherwise they make the page itself wider in Safari.
+      className="relative overflow-x-auto rounded-lg border border-line bg-panel"
       role="region"
       aria-label={label}
       // So that someone without a mouse can scroll it.

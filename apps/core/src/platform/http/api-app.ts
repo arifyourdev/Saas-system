@@ -13,7 +13,7 @@ import {
 import { NestFactory, Reflector } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { trace } from '@opentelemetry/api';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import type { Cache } from '../cache/cache.js';
 import type { ApiConfig } from '../config/config.js';
@@ -23,6 +23,7 @@ import { ProblemFilter } from '../errors/problem.filter.js';
 import { nestLogger, type Logger } from '../logging/logger.js';
 import { AccessGuard } from './access.js';
 import { IdempotencyInterceptor } from './idempotency.js';
+import { limitPressure } from './pressure.js';
 import { QuotaGuard } from './quota.js';
 
 /** Builds the API without listening. main, the tests and the OpenAPI generator all start here. */
@@ -54,24 +55,15 @@ export async function createApiApp(
   const server = adapter.getInstance();
   server.addHook('onRequest', (request, reply, done) => {
     void reply.header('x-request-id', request.id);
-    workContext.run({ requestId: request.id, ip: request.ip }, done);
-  });
-  server.addHook('onResponse', (request, reply, done) => {
-    // The route pattern rather than the URL: queries can hold search text and other personal data.
-    const route = request.routeOptions.url ?? 'unmatched';
-    if (!isHealth(request) || reply.statusCode >= 400) {
-      logger.info(
-        {
-          method: request.method,
-          route,
-          status: reply.statusCode,
-          ms: Math.round(reply.elapsedTime),
-          ip: request.ip,
-        },
-        'request',
-      );
-    }
-    done();
+    const context = { requestId: request.id, ip: request.ip };
+    const began = performance.now();
+    // Not onResponse, which is silent about clients that gave up. They often waited longest of all.
+    reply.raw.once('close', () => {
+      workContext.run(context, () => {
+        logRequest(logger, request, reply, performance.now() - began);
+      });
+    });
+    workContext.run(context, done);
   });
 
   await app.register(helmet, {
@@ -92,8 +84,11 @@ export async function createApiApp(
       'x-ratelimit-remaining',
       'idempotency-replayed',
     ],
-    maxAge: 600,
+    // Browsers ask before the first request to each address. This is as long as Chrome remembers the answer.
+    maxAge: 7_200,
   });
+  // After CORS, so that a browser can read the refusal. Before everything that costs more than the refusal itself.
+  limitPressure(server, config.MAX_REQUESTS_AT_ONCE);
   await app.register(cookie);
   await app.register(rateLimit, {
     max: config.RATE_LIMIT_PER_MINUTE,
@@ -130,6 +125,15 @@ export async function createApiApp(
   );
   app.useGlobalFilters(new ProblemFilter(logger));
   return app;
+}
+
+function logRequest(logger: Logger, request: FastifyRequest, reply: FastifyReply, ms: number): void {
+  // Like Nginx: 499 if the client did not wait for the answer.
+  const status = reply.raw.writableFinished ? reply.statusCode : 499;
+  if (isHealth(request) && status < 400) return;
+  // The route pattern rather than the URL: queries can hold search text and other personal data.
+  const route = request.routeOptions.url ?? 'unmatched';
+  logger.info({ method: request.method, route, status, ms: Math.round(ms) }, 'request');
 }
 
 function isInternal(request: FastifyRequest): boolean {

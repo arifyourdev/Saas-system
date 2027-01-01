@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { personSchema } from './projects.js';
+import { optionalText, text } from './text.js';
 
 export const commentSchema = z
   .object({
@@ -20,7 +21,7 @@ export const commentListSchema = z
   .meta({ id: 'CommentList' });
 
 export const writeCommentSchema = z.strictObject({
-  body: z.string().trim().min(1).max(20_000),
+  body: text(20_000),
   /** Everyone named must be able to see the project. */
   mentionedUserIds: z.array(z.uuid()).max(20).default([]),
 });
@@ -48,13 +49,15 @@ export const attachmentListSchema = z
   .meta({ id: 'AttachmentList' });
 
 export const createAttachmentSchema = z.strictObject({
-  fileName: z
-    .string()
-    .trim()
+  fileName: optionalText(255)
     .min(1)
-    .max(255)
     // Slashes and control characters break paths and headers. The rest reverse text, so that "gpj.exe" reads "exe.jpg".
-    .regex(/^[^/\\\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u, 'Contains characters that a file name cannot have')
+    // Without \p{Cc}, which many programs that read our API description do not know.
+    .regex(
+      // eslint-disable-next-line no-control-regex -- to refuse them
+      /^[^/\\\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]+$/,
+      'Contains characters that a file name cannot have',
+    )
     .refine((name) => !runnable.test(name), 'Programs cannot be attached'),
   contentType: z
     .string()

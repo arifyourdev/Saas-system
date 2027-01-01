@@ -52,7 +52,8 @@ export function createApi(deps: Dependencies): Api {
         throw error;
       });
       if (response && !passing.has(response.status) && !(await isStillRunning(response))) return response;
-      await wait(delay);
+      const asked = Number(response?.headers.get('retry-after') ?? 0) * 1000;
+      await wait(Math.max(delay, asked));
     }
     return await once(request, token);
   };

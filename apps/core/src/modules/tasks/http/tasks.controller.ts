@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { CurrentAccess, Requires, type OrgAccess } from '../../../platform/http/access.js';
 import { Endpoint } from '../../../platform/http/endpoint.js';
 import { IfMatch } from '../../../platform/http/if-match.js';
+import { CanWait } from '../../../platform/http/pressure.js';
 import { TaskHistory } from '../application/activity.js';
 import { Boards } from '../application/board.js';
 import { Summaries } from '../application/summary.js';
@@ -83,6 +84,7 @@ export class TasksController {
     return this.boards.read(access, projectId, query);
   }
 
+  @CanWait()
   @Get('projects/:projectId/summary')
   @Requires('org.read')
   @Endpoint({
@@ -96,6 +98,7 @@ export class TasksController {
     return this.summaries.read(access, projectId);
   }
 
+  @CanWait()
   @Get('projects/:projectId/activity')
   @Requires('org.read')
   @Endpoint({ summary: 'What happened in a project, the latest first', response: projectActivityListSchema })

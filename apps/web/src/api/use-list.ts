@@ -15,18 +15,23 @@ interface PageOf<T> {
   nextCursor: string | null;
 }
 
+type ReadPage<T> = (api: Api, cursor: string | undefined) => Promise<PageOf<T>>;
+
+export const listQuery = <T>(api: Api, queryKey: QueryKey, read: ReadPage<T>) => ({
+  queryKey,
+  queryFn: ({ pageParam }: { pageParam: string | undefined }) => read(api, pageParam),
+  initialPageParam: undefined,
+  getNextPageParam: (page: PageOf<T>) => page.nextCursor ?? undefined,
+});
+
 /** A list that comes in pages, as one array. */
 export function useList<T>(
   queryKey: QueryKey,
-  read: (api: Api, cursor: string | undefined) => Promise<PageOf<T>>,
+  read: ReadPage<T>,
   options: { enabled?: boolean; keepPrevious?: boolean } = {},
 ): UseInfiniteQueryResult<T[]> {
-  const api = useApi();
   return useInfiniteQuery<PageOf<T>, Error, T[], QueryKey, string | undefined>({
-    queryKey,
-    queryFn: ({ pageParam }) => read(api, pageParam),
-    initialPageParam: undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    ...listQuery(useApi(), queryKey, read),
     select: flatten,
     enabled: options.enabled ?? true,
     ...(options.keepPrevious ? { placeholderData: (previous) => previous } : {}),

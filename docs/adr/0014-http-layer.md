@@ -41,7 +41,7 @@ NestJS 12 supports standard schemas itself, so this needs no adapter library. A 
 
 ## 8. Scalability implications
 
-Milestone 12 will measure the cost of parsing responses. If it matters, a hot endpoint can opt out and select its columns explicitly.
+Milestone 12 measured what parsing responses costs: 0.33 ms of the 6.5 ms of processor time that an average request takes. No endpoint opts out. If one ever has to, it must select its columns explicitly.
 
 ## 9. Security implications
 

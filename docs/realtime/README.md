@@ -175,7 +175,7 @@ thousand files, the first file of another customer still comes second, not last.
 
 ## Speed
 
-Measured on a laptop with the built image, two realtime instances with half a processor each, and 2,600 connections. That
+Measured in Milestone 8 on a laptop with the built image, two realtime instances with half a processor each, and 2,600 connections. That
 is the [expected peak](../architecture/05-capacity-and-cost.md):
 
 | | 60 changes a second, the target | 150 changes a second |
@@ -188,6 +188,10 @@ is the [expected peak](../architecture/05-capacity-and-cost.md):
 At 150 changes the single API process with two processors was the limit, not the live updates. All 2,600 browsers were connected
 again 12 to 13 seconds after a cold start. An instance with 1,300 connections took 7 seconds to close them, in
 portions, so that they do not all arrive elsewhere at once.
+
+Milestone 12 repeated it through a load balancer and with the large database, at 10 changes a second (`pnpm load live`,
+[guide](../performance/README.md)). 2,600 pages were connected after 16 seconds, and others knew of a change 330 ms after it was sent (p95). With 100
+other requests a second it took 318 ms after the API's answer. All 8,699 hints arrived.
 
 ## Configuration
 

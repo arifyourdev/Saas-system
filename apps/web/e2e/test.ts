@@ -26,14 +26,23 @@ export const test = base.extend<Fixtures>({
       pages.push(page);
       return page;
     });
+    // Playwright adds a style when it takes a picture, and the engine of Safari refuses it. It does that while closing, and
+    // also after a failure. So a test that has failed there may name this refusal as well.
+    const found = [...problems];
     for (const page of pages) await page.context().close();
-    expect(problems, 'errors in the browser').toEqual([]);
+    expect(found, 'errors in the browser').toEqual([]);
   },
 });
 export { expect };
 
 async function openPage(browser: Browser, person?: Person, options?: BrowserContextOptions): Promise<Page> {
   const context = await browser.newContext(options);
+  // Chrome refuses in silence. An error is what `watch` hears of.
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', ({ blockedURI, effectiveDirective }) => {
+      throw new Error(`The policy of the page refused ${blockedURI} (${effectiveDirective})`);
+    });
+  });
   if (person) {
     await context.addCookies(
       person.cookies.map((cookie) => {
@@ -52,14 +61,17 @@ async function openPage(browser: Browser, person?: Person, options?: BrowserCont
   return await context.newPage();
 }
 
+/**
+ * An answer above 399, or none at all, which Firefox calls a failed CORS request. Pages show both themselves, and tests
+ * check that.
+ */
+const shownByThePage = /^Failed to load resource|CORS request did not succeed/;
+
 /** Mistakes of React, refused scripts and unhandled errors show up only in the console, where nobody would see them. */
 function watch(page: Page, problems: string[]): void {
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
-    // The browser reports every answer above 399. Pages show those themselves, and tests check that.
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
-      problems.push(message.text());
-    }
+    if (message.type() === 'error' && !shownByThePage.test(message.text())) problems.push(message.text());
   });
 }
 
@@ -67,8 +79,17 @@ function watch(page: Page, problems: string[]): void {
 export const message = (page: Page, text: string | RegExp): Locator =>
   page.getByRole('region', { name: 'Messages' }).getByText(text);
 
+/** Whether something is still appearing. What turns without an end, as while loading, does not count. */
+const isMoving = () =>
+  !!document.querySelector('[data-starting-style]') ||
+  document
+    .getAnimations()
+    .some((it) => it.playState === 'running' && it.effect?.getComputedTiming().endTime !== Infinity);
+
 /** Checks what a program can check: names, roles, contrast, order of headings and more. In one part, if given its selector. */
 export async function expectAccessible(page: Page, part?: string): Promise<void> {
+  // A dialog that is still appearing is pale, so its contrast would be too low.
+  await expect.poll(() => page.evaluate(isMoving)).toBe(false);
   const axe = new AxeBuilder({ page });
   if (part) axe.include(part);
   const { violations } = await axe

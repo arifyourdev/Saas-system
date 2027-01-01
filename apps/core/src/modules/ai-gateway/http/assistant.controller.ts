@@ -23,6 +23,7 @@ import { z } from 'zod';
 
 import { CurrentAccess, Requires, type OrgAccess } from '../../../platform/http/access.js';
 import { Endpoint } from '../../../platform/http/endpoint.js';
+import { CanWait } from '../../../platform/http/pressure.js';
 import { AiPreferences } from '../application/preferences.js';
 import { Proposals } from '../application/proposals.js';
 import { AiRequests } from '../application/requests.js';
@@ -46,6 +47,7 @@ export class AssistantController {
     return this.requests.overview(access);
   }
 
+  @CanWait()
   @Post('runs')
   @Requires('ai.use')
   @Endpoint({
@@ -65,6 +67,7 @@ export class AssistantController {
     return { status: 'accepted' } as const;
   }
 
+  @CanWait()
   @Get('conversations')
   @Requires('ai.use')
   @Endpoint({
@@ -121,6 +124,7 @@ export class AssistantController {
     return this.proposals.reject(access, id);
   }
 
+  @CanWait()
   @Get('usage')
   @Requires('ai.manage')
   @Endpoint({ summary: 'Credits used this month, by person and by purpose', response: aiUsageSchema })

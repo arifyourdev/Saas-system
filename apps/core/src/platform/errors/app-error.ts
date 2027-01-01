@@ -20,3 +20,14 @@ export class AppError extends Error {
     this.name = 'AppError';
   }
 }
+
+/** Refuses what cannot be answered soon, because of what their own organization does, or of what everybody does. */
+export function tooMuchAtOnce(whose: 'organization' | 'everybody'): AppError {
+  const why =
+    whose === 'organization'
+      ? 'Your organization is doing too much at once'
+      : 'We are very busy at the moment';
+  // Not the same moment for all of them.
+  const seconds = 1 + Math.floor(Math.random() * 4);
+  return new AppError('unavailable', `${why}. Try again shortly`, undefined, seconds);
+}

@@ -44,7 +44,7 @@ export class Facts {
   async ofProject({ access, projectId }: RunAccess, days: number) {
     if (projectId === null) throw new AppError('invalid_reference', 'This request is not about a project');
     const { orgId } = access;
-    return await this.db.tenant(access, async (tx) => {
+    const read = async (tx: TenantTx) => {
       await requireInProject(tx, access, projectId, 'project.read');
       const visible = await readVisibleProjectIds(tx, access);
       const { date: today } = await readToday(tx, orgId);
@@ -143,7 +143,8 @@ export class Facts {
         openTasks: open,
         openTasksNotListed: Math.max(0, (counts['open'] ?? 0) - open.length),
       };
-    });
+    };
+    return await this.db.tenant(access, read, { heavy: true });
   }
 
   /** What one person has on their plate, across the projects they can see. */

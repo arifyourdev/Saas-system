@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { pageQuerySchema } from './pagination.js';
 import { personSchema } from './projects.js';
+import { text } from './text.js';
 
 /** In order of urgency. The database stores the position. */
 export const taskPriorities = ['none', 'low', 'medium', 'high', 'urgent'] as const;
@@ -23,7 +24,7 @@ export type Label = z.infer<typeof labelSchema>;
 export const labelListSchema = z
   .object({ data: z.array(labelSchema), nextCursor: z.string().nullable() })
   .meta({ id: 'LabelList' });
-export const setLabelSchema = z.strictObject({ name: z.string().trim().min(1).max(50), color });
+export const setLabelSchema = z.strictObject({ name: text(50), color });
 export type SetLabel = z.infer<typeof setLabelSchema>;
 
 export const workflowStatusSchema = z
@@ -38,7 +39,7 @@ export const workflowStatusSchema = z
 export type WorkflowStatus = z.infer<typeof workflowStatusSchema>;
 export const workflowSchema = z.object({ data: z.array(workflowStatusSchema) }).meta({ id: 'Workflow' });
 export const setStatusSchema = z.strictObject({
-  name: z.string().trim().min(1).max(40),
+  name: text(40),
   category: z.enum(statusCategories),
   wipLimit: z.number().int().min(1).max(1_000).nullable().default(null),
 });
@@ -121,23 +122,29 @@ export const taskQuerySchema = pageQuerySchema
      * Words in titles and descriptions, "exact phrases" and -excluded words, or a key such as WEB-42. The best
      * matches come first, on one page.
      */
-    q: z.string().trim().min(1).max(200).optional(),
-    /** `dueDate` lists only tasks that have one. `board` needs statusId; `-updatedAt` and `-priority` need projectId. */
+    q: text(200).optional(),
+    /**
+     * `dueDate` lists only tasks that have one, and over all projects only open ones: it needs closed=false, projectId or
+     * the assignee. `board` needs statusId; `-updatedAt` and `-priority` need projectId.
+     */
     sort: z.enum(taskSorts).default('-createdAt'),
   })
-  .superRefine(({ sort, projectId, statusId, q, cursor }, context) => {
+  .superRefine(({ sort, projectId, statusId, closed, assignee, q, cursor }, context) => {
     const needs = (path: string, message: string) => {
       context.addIssue({ code: 'custom', path: [path], message });
     };
     if (sort === 'board' && !statusId) needs('statusId', 'Needed for this sort order');
     if ((sort === '-updatedAt' || sort === '-priority') && !projectId)
       needs('projectId', 'Needed for this sort order');
+    const ofOnePerson = assignee !== undefined && assignee !== 'none';
+    if (sort === 'dueDate' && closed !== false && !projectId && !ofOnePerson)
+      needs('closed', 'Sorting all projects by due date needs closed=false');
     if (q !== undefined && sort !== '-createdAt') needs('sort', 'A search is sorted by relevance');
     if (q !== undefined && cursor !== undefined) needs('cursor', 'A search has one page');
   });
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
 
-const title = z.string().trim().min(1).max(300);
+const title = text(300);
 const description = z.string().max(50_000);
 const estimate = z.number().min(0).max(9_999.99).multipleOf(0.01);
 export const createTaskSchema = z.strictObject({

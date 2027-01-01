@@ -4,16 +4,15 @@ import type { Label, Task } from '@saas/contracts';
 import { clsx } from 'clsx';
 import { ListTree, OctagonAlert } from 'lucide-react';
 
-import { ok } from '@/api/client';
 import { useList } from '@/api/use-list';
-import { today } from '@/lib/format';
 import { Avatar } from '@/ui/avatar';
 import { Empty, Loaded, More, Skeleton } from '@/ui/loaded';
 import type { ReactNode } from 'react';
 import { useOrg } from '../org/org-context';
 import { useLabels } from '../projects/queries';
 import { DueDay, isClosed, LabelChips, PriorityIcon, priorityNames, StatusChip, TaskKey } from './bits';
-import { toTaskQuery, type TaskFilters } from './filters';
+import type { TaskFilters } from './filters';
+import { taskPages } from './queries';
 
 interface TaskListProps {
   filters: TaskFilters;
@@ -27,19 +26,10 @@ interface TaskListProps {
 }
 
 export function TaskList({ filters, label, empty, limit = 50, openTaskId = null, onOpen }: TaskListProps) {
-  const { orgId, keys } = useOrg();
+  const { orgId } = useOrg();
   const labels = useLabels();
-  const query = toTaskQuery(filters, today());
-  const tasks = useList(
-    [...keys.tasks, query, limit],
-    (api, cursor) =>
-      ok(
-        api.GET('/v1/orgs/{orgId}/tasks', {
-          params: { path: { orgId }, query: { ...query, cursor, limit } },
-        }),
-      ),
-    { keepPrevious: true },
-  );
+  const { key, read } = taskPages(orgId, filters, limit);
+  const tasks = useList(key, read, { keepPrevious: true });
   return (
     <Loaded query={tasks} skeleton={<Skeleton rows={Math.min(limit, 8)} className="h-10" />}>
       {(list) =>

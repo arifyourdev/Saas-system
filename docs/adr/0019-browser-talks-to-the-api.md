@@ -58,4 +58,8 @@ A web server only fills in small pages. Data never passes through it, so its loa
 
 ## 10. Future migration strategy
 
-If the first load turns out to be too slow for people, the way is a go-between for reading only, on the same address as the web app. The pages would stay as they are, because they ask `createApi` and not the network. Milestone 12 measures whether that is needed.
+If the first load turned out to be too slow for people, the way would be a go-between for reading only, on the same address as the web app. The pages would stay as they are, because they ask `createApi` and not the network.
+
+Milestone 12 [measured it](../performance/README.md#the-first-page), and a go-between is not needed. What people waited for were requests one after the other: first the organization, then the project, then the board. A page now asks at once for everything that its address names. Opening a board again takes 1.3 s from another continent, before that 1.8 s, and 0.7 s from nearby.
+
+One detour is left on the first visit: the API has another address, so the browser asks it for permission first. Milestone 14 can send `/v1` of the web app's own address straight to the API. That saves about half a second from another continent, and the web server still knows no user.

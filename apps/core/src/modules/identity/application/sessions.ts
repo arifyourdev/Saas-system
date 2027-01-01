@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { Cache } from '../../../platform/cache/cache.js';
 import { Keyring, randomToken, sha256 } from '../../../platform/crypto/keyring.js';
 import { IdentityDb, type IdentityTx } from '../../../platform/database/identity-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { Authenticator, Principal } from '../../../platform/http/access.js';
@@ -192,6 +193,7 @@ export class Sessions implements Authenticator {
       const row = await this.db.transaction((tx) =>
         tx
           .selectFrom('identity.sessions as s')
+          .modifyFront(keepPlan)
           .innerJoin('identity.users as u', 'u.id', 's.user_id')
           .select('s.mfa_verified_at')
           .where('s.id', '=', claims.sessionId)

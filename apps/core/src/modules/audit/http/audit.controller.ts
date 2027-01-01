@@ -4,6 +4,7 @@ import { auditEntryListSchema, auditQuerySchema, type AuditQuery } from '@saas/c
 
 import { CurrentAccess, Requires, type OrgAccess } from '../../../platform/http/access.js';
 import { Endpoint } from '../../../platform/http/endpoint.js';
+import { CanWait } from '../../../platform/http/pressure.js';
 import { AuditLog } from '../application/audit-log.js';
 
 @ApiTags('Audit log')
@@ -11,6 +12,7 @@ import { AuditLog } from '../application/audit-log.js';
 export class AuditController {
   constructor(private readonly auditLog: AuditLog) {}
 
+  @CanWait()
   @Get()
   @Requires('audit.read')
   @Endpoint({

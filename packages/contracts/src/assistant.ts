@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { personSchema } from './projects.js';
 import { createTaskSchema, taskPriorities } from './tasks.js';
+import { optionalText, text } from './text.js';
 
 /** Ways to use the assistant. */
 export const aiFeatures = [
@@ -55,7 +56,6 @@ export const runErrors = [
 ] as const;
 export type RunError = (typeof runErrors)[number];
 
-const text = (max: number) => z.string().trim().min(1).max(max);
 const inProject = { projectId: z.uuid() };
 export const startRunSchema = z
   .discriminatedUnion('feature', [
@@ -156,13 +156,13 @@ const link = z.union([z.strictObject({ ref: z.string().min(1).max(40) }), z.stri
 export type ChangeLink = z.infer<typeof link>;
 const ref = z.string().regex(/^[\w-]{1,40}$/, 'Use letters, digits, hyphens and underscores');
 const { title, description, priority, assigneeUserId, estimate, startDate, dueDate } = createTaskSchema.shape;
-const milestoneName = z.string().trim().min(1).max(120);
+const milestoneName = text(120);
 
 export const createMilestoneChange = z.strictObject({
   type: z.literal('create_milestone'),
   ref,
   name: milestoneName,
-  description: z.string().trim().max(5_000).default(''),
+  description: optionalText(5_000).default(''),
   dueDate,
 });
 export const createTaskChange = z.strictObject({
@@ -188,8 +188,9 @@ export const updateTaskChange = z.strictObject({
       assigneeUserId: z.uuid().nullable().optional(),
       estimate: estimate.unwrap().optional(),
     })
-    .refine((set) => Object.keys(set).length > 0, 'Nothing would change'),
-  reason: z.string().trim().max(500).default(''),
+    .refine((set) => Object.keys(set).length > 0, 'Nothing would change')
+    .meta({ minProperties: 1 }),
+  reason: optionalText(500).default(''),
 });
 export const changeSchema = z.discriminatedUnion('type', [
   createMilestoneChange,

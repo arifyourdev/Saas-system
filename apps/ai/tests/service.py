@@ -95,6 +95,9 @@ async def running(core: FakeCore, *, key: str | None = None) -> AsyncIterator[Se
         openai_api_key=SecretStr(key or "test"),
         openai_base_url=None if key else f"{outside_url}/v1",
     )
+    if not key:
+        # The tests know the prices of this one by heart, whichever the product uses.
+        settings = settings.model_copy(update={"ai_model": "gpt-6.2-sol"})
     database = Database(DATABASE_URL, 10)
     await database.open()
     openai = AsyncOpenAI(api_key=key or "test", base_url=settings.openai_base_url)

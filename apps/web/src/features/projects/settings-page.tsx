@@ -16,6 +16,7 @@ import { PickerField } from '@/ui/picker';
 import { useOrg } from '../org/org-context';
 import { PersonPicker } from '../people/person-picker';
 import { useProjectState } from './project-shell';
+import { useProject } from './queries';
 import { projectStatusLook, visibilityNames } from './project-status';
 import { WorkflowSettings } from './workflow-settings';
 
@@ -128,6 +129,7 @@ function Ending() {
   const { project, may } = useProjectState();
   const router = useRouter();
   const removing = useOpen();
+  const { refetch: countAgain } = useProject(project.id);
   const path = { orgId, projectId: project.id };
   const archive = useAction({
     run: (api) =>
@@ -172,7 +174,14 @@ function Ending() {
             <p className="max-w-prose">
               Deleting removes the project for everyone, with its tasks, comments and files.
             </p>
-            <Button look="danger" onClick={removing.show}>
+            <Button
+              look="danger"
+              onClick={() => {
+                // Pages do not follow the number of tasks, and here it has to be right.
+                void countAgain();
+                removing.show();
+              }}
+            >
               Delete project
             </Button>
           </div>

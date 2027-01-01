@@ -253,6 +253,7 @@ ends listening to it, and revoking a session closes the connection. Presence is 
 |---|---|---|
 | One API instance dies | A few failed requests, retried by the client | Load balancer removes it, ECS replaces it |
 | Database primary fails | Errors for roughly one to two minutes | Multi-AZ failover, pools reconnect |
+| A computer disappears without closing its connections | Pages wait for some seconds, or repeat what failed | Every connection has a limit for silence, and the next attempt finds the successor |
 | Redis cache is down | Slower pages; live updates pause and clients poll | Reads go to PostgreSQL. General limits fail open, login limits fall back to a stricter in-process limit |
 | Redis queue is down | Emails and rollups are delayed, edits still work | Events wait in the outbox, then drain |
 | Model provider is down | AI features show as unavailable, everything else works | Circuit breaker, runs resume later |
@@ -260,8 +261,10 @@ ends listening to it, and revoking a session closes the connection. Presence is 
 | A bad release | Errors on a small share of traffic | Health alarms roll back automatically |
 | Region is lost | Outage | Restore from cross-region backups, target 1 hour |
 
-Every remote call has a timeout. Retries apply only to idempotent calls, use jitter, and happen at one
-layer only, because retries at several layers multiply.
+Every remote call has a timeout, also those that share a connection which stays open: without a limit for
+silence, they wait for a quarter of an hour when the other computer disappears. The
+[failure tests](../performance/README.md#when-a-computer-disappears) try both. Retries apply only to idempotent
+calls, use jitter, and happen at one layer only, because retries at several layers multiply.
 
 Migrations expand first and contract later: add, backfill, switch, then remove in a later release. The old
 version always runs against the new schema, which is what makes a rollback safe.

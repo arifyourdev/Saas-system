@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-const name = z.string().trim().min(1).max(100);
+import { text } from './text.js';
+
+const name = text(100);
 const timezone = z.string().max(60).refine(isTimezone, 'Unknown time zone');
 
 /** What an organization can choose for itself. Reading fills in defaults, so old rows need no migration. */

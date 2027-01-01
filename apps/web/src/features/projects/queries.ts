@@ -1,22 +1,24 @@
 'use client';
 
 import type { Milestone, WorkflowStatus, Label } from '@saas/contracts';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import { ok } from '@/api/client';
+import { ok, type Api } from '@/api/client';
+import { keys as allKeys } from '@/api/keys';
 import { readAll } from '@/api/use-list';
 import { useApi } from '@/services';
 import { useOrg } from '../org/org-context';
 
-export function useProject(projectId: string, enabled = true) {
-  const api = useApi();
-  const { orgId, keys } = useOrg();
-  return useQuery({
-    queryKey: keys.project(projectId).detail,
+export const projectQuery = (api: Api, orgId: string, projectId: string) =>
+  queryOptions({
+    queryKey: allKeys.org(orgId).project(projectId).detail,
     queryFn: () =>
       ok(api.GET('/v1/orgs/{orgId}/projects/{projectId}', { params: { path: { orgId, projectId } } })),
-    enabled,
   });
+
+export function useProject(projectId: string, enabled = true) {
+  const { orgId } = useOrg();
+  return useQuery({ ...projectQuery(useApi(), orgId, projectId), enabled });
 }
 
 /** Enough to name most of the projects in a long list with one request. */
@@ -50,11 +52,16 @@ export function useStatuses(projectId: string): UseQueryResult<WorkflowStatus[]>
   });
 }
 
-export function useMilestones(projectId: string): UseQueryResult<Milestone[]> {
+/** Their counts of tasks are only kept up to date for a page that asks for the progress. Most only need the names. */
+export function useMilestones(
+  projectId: string,
+  need: 'names' | 'progress' = 'names',
+): UseQueryResult<Milestone[]> {
   const api = useApi();
   const { orgId, keys } = useOrg();
+  const { milestones, progress } = keys.project(projectId);
   return useQuery({
-    queryKey: keys.project(projectId).milestones,
+    queryKey: need === 'names' ? milestones : progress,
     queryFn: () =>
       readAll((cursor) =>
         ok(

@@ -13,8 +13,9 @@ const stale: Record<HintType, (org: Org, hint: Hint) => QueryKey[]> = {
     ...(hint.projectId ? [org.project(hint.projectId).board, ...overview(org, hint)] : []),
     org.tasks,
     ...inTask(org, hint),
-    // Finishing a task changes the counts of its project, its milestone, and the tasks that wait for it.
-    ...(hint.changed.includes('status') ? [...inProject(org, hint), org.anyTask] : []),
+    // Finishing a task changes the tasks that wait for it, and how far its milestone is.
+    ...(hint.changed.includes('status') ? [org.anyTask, ...progress(org, hint)] : []),
+    ...(hint.changed.includes('milestoneId') ? progress(org, hint) : []),
   ],
   'comment.created': comments,
   'comment.updated': comments,
@@ -52,10 +53,12 @@ export function staleAfter(hint: Hint): QueryKey[] {
   return find ? find(keys.org(hint.orgId), hint) : [];
 }
 
-function inProject(org: Org, { projectId }: Hint): QueryKey[] {
-  if (!projectId) return [];
-  const { board, detail, milestones } = org.project(projectId);
-  return [board, detail, milestones, ...overview(org, { projectId })];
+function inProject(org: Org, hint: Hint): QueryKey[] {
+  if (!hint.projectId) return [];
+  return [org.project(hint.projectId).board, ...progress(org, hint), ...overview(org, hint)];
+}
+function progress(org: Org, { projectId }: Hint): QueryKey[] {
+  return projectId ? [org.project(projectId).progress] : [];
 }
 /** The counts and the latest changes on the page Summary. */
 function overview(org: Org, { projectId }: Pick<Hint, 'projectId'>): QueryKey[] {

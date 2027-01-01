@@ -1,6 +1,7 @@
 import type { Answer, Place } from '@saas/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { keys } from '@/api/keys';
 import { Gatherer } from '@/live/gatherer';
 import { KnownVersions } from '@/live/known-versions';
 import { Live, type LiveEvents } from '@/live/live';
@@ -260,11 +261,28 @@ describe('hints', () => {
     expect(staleAfter(hint('something.new' as never))).toEqual([]);
   });
 
-  it('read the counts again only when a status changed', () => {
-    const renamed = staleAfter(hint('task.updated', { changed: ['title'] }));
-    const finished = staleAfter(hint('task.updated', { changed: ['status'] }));
-    expect(JSON.stringify(renamed)).not.toContain('milestones');
-    expect(JSON.stringify(finished)).toContain('milestones');
+  it('about tasks read again how far milestones are, if that changed', () => {
+    const progress = ['org', orgId, 'project', projectId, 'milestones', 'progress'];
+    for (const field of ['status', 'milestoneId']) {
+      expect(staleAfter(hint('task.updated', { changed: [field] })), field).toContainEqual(progress);
+    }
+    for (const type of ['task.created', 'task.deleted', 'milestone.updated'] as const) {
+      const stale = staleAfter(hint(type));
+      expect(
+        stale.some((key) => progress.join().startsWith(key.join())),
+        type,
+      ).toBe(true);
+    }
+    expect(staleAfter(hint('task.updated', { changed: ['title'] }))).not.toContainEqual(progress);
+  });
+
+  // They did, and it was half of all requests of a team at work.
+  it('about tasks do not read the project and the names of its milestones again', () => {
+    const { detail, milestones } = keys.org(orgId).project(projectId);
+    for (const type of ['task.created', 'task.updated', 'task.deleted'] as const) {
+      const stale = staleAfter(hint(type, { changed: ['status', 'milestoneId'] }));
+      for (const key of [detail, milestones]) expect(stale, type).not.toContainEqual(key);
+    }
   });
 
   it('about any change to a task reach the summary of its project', () => {

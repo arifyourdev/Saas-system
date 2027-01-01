@@ -35,7 +35,7 @@ PgBouncer in transaction mode with `max_prepared_statements` enabled, run as two
 ## 7. Disadvantages
 
 - Another component to patch and monitor
-- Slower failover handling than RDS Proxy
+- Slower failover handling than RDS Proxy. With its default settings, PgBouncer would even wait for a quarter of an hour for a database whose computer has disappeared. Ours gives it up after 10 seconds without a sign of life ([measured in Milestone 12](../performance/README.md#when-a-part-fails))
 - Session features are unavailable: `LISTEN`, session advisory locks, plain `SET`
 
 ## 8. Scalability implications

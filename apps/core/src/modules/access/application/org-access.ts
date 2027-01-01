@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { Cache } from '../../../platform/cache/cache.js';
 import { CoreDb, type TenantTx } from '../../../platform/database/core-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 import type { OrgAccess, OrgAccessReader } from '../../../platform/http/access.js';
 
 const cacheSeconds = 60;
@@ -30,6 +31,7 @@ export async function readAccessOf(
 ): Promise<Map<string, OrgAccess>> {
   const rows = await tx
     .selectFrom('organization_members as m')
+    .modifyFront(keepPlan)
     .innerJoin('organizations as o', 'o.id', 'm.org_id')
     .innerJoin('roles as r', (join) =>
       join.onRef('r.org_id', '=', 'm.org_id').onRef('r.id', '=', 'm.role_id'),

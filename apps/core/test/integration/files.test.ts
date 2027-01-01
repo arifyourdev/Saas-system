@@ -111,6 +111,8 @@ describe('a file', () => {
     const content = randomBytes(3_000_000);
     const id = await upload(taskId, content, 'Bericht "Übersicht".bin');
     await scanned(id, 'clean');
+    // Saying again that it is there does no harm.
+    expect((await complete(taskId, id)).body).toMatchObject({ id, scanStatus: 'clean' });
     const answer = await download(taskId, id);
     expect(answer.status).toBe(200);
     const file = await fetch(answer.body.url as string);

@@ -1,16 +1,20 @@
+import { randomUUID } from 'node:crypto';
+
 import { Body, Controller, Get, Module, Post } from '@nestjs/common';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { planListSchema, problemSchema } from '@saas/contracts';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 
+import { workContext } from '../../src/platform/context/work-context.js';
 import { Endpoint } from '../../src/platform/http/endpoint.js';
 import { Public } from '../../src/platform/http/access.js';
 import { connectRedis } from '../../src/platform/queue/redis.js';
-import { logger, startApi, urls } from './support.js';
+import { logger, startApi, urls, webUrl } from './support.js';
 
 const input = z.strictObject({ name: z.string().trim().min(1), tags: z.array(z.string()).optional() });
 const output = z.object({ name: z.string() });
+const slowWork = Promise.withResolvers<string>();
 
 @Controller('probe')
 class ProbeController {
@@ -24,6 +28,12 @@ class ProbeController {
   @Endpoint({ summary: 'Echo', response: output, status: 201 })
   echo(@Body({ schema: input }) body: z.infer<typeof input>): unknown {
     return { name: body.name, passwordHash: 'must not leave' };
+  }
+
+  @Get('slow')
+  @Public()
+  slow(): Promise<string> {
+    return slowWork.promise;
   }
 }
 
@@ -129,6 +139,77 @@ describe('rate limit', () => {
     expect(await statuses(proxied, '/v1/plans', spoofed)).toEqual([200, 200, 200, 429, 429]);
     await forgetLimits(cache);
     cache.disconnect();
+  });
+});
+
+describe('when there is too much to do', () => {
+  const reports = `/v1/orgs/${randomUUID()}/audit-log`;
+  const statuses = async (target: NestFastifyApplication, urls: string[]) =>
+    (await Promise.all(urls.map((url) => target.inject(url)))).map((answer) => answer.statusCode);
+
+  test('refuses what is too much at once with a time to come back, and recovers', async () => {
+    const busy = await start({ MAX_REQUESTS_AT_ONCE: '2' });
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, () => busy.inject({ url: '/v1/plans', headers: { origin: webUrl } })),
+    );
+    expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200, 503, 503, 503, 503]);
+    expect(answers[5]?.json()).toMatchObject({ code: 'unavailable', detail: expect.stringMatching(/busy/) });
+    expect(Number(answers[5]?.headers['retry-after'])).toBeGreaterThan(0);
+    // Without this a browser would report a network error.
+    expect(answers[5]?.headers['access-control-allow-origin']).toBe(webUrl);
+    expect(await statuses(busy, ['/v1/plans', '/v1/plans'])).toEqual([200, 200]);
+  });
+
+  test('lets one organization fill only a part of a server', async () => {
+    const busy = await start({ MAX_REQUESTS_AT_ONCE: '5' });
+    const [one, other] = [randomUUID(), randomUUID()].map((id) => `/v1/orgs/${id}/projects`) as [
+      string,
+      string,
+    ];
+    expect(await statuses(busy, [one, one, one, one, other])).toEqual([401, 401, 401, 503, 401]);
+    expect(await statuses(busy, [one])).toEqual([401]);
+  });
+
+  test('refuses reports first and health checks never', async () => {
+    const busy = await start({ MAX_REQUESTS_AT_ONCE: '2' });
+    expect(await statuses(busy, [reports])).toEqual([401]);
+    expect(await statuses(busy, ['/v1/plans', reports, '/v1/plans', '/health/live'])).toEqual([
+      200, 503, 200, 200,
+    ]);
+  });
+
+  test('gets its place back from clients that gave up, as soon as the work for them is done', async () => {
+    const gone: object[] = [];
+    const log = vi.spyOn(logger, 'info').mockImplementation((facts) => {
+      const line = { ...workContext.getStore(), ...(facts as { status?: number }) };
+      if (line.status === 499) gone.push(line);
+    });
+    const busy = await start({ MAX_REQUESTS_AT_ONCE: '1' });
+    await busy.listen(0, '127.0.0.1');
+    const giveUp = async (route: string, options?: RequestInit) => {
+      const answer = fetch(`${await busy.getUrl()}${route}`, {
+        ...options,
+        signal: AbortSignal.timeout(200),
+      });
+      await expect(answer).rejects.toThrow(/timeout/);
+      // The log tells when the server knows.
+      await expect.poll(() => gone.pop()).toMatchObject({ route, requestId: expect.any(String) });
+    };
+    const isFree = () => expect.poll(() => statuses(busy, ['/v1/plans'])).toEqual([200]);
+
+    const headers = { 'content-type': 'application/json' };
+    const body = new ReadableStream({
+      start: (rest) => {
+        rest.enqueue(new TextEncoder().encode('{"name":'));
+      },
+    });
+    await giveUp('/v1/probe', { method: 'POST', headers, body, duplex: 'half' });
+    await isFree();
+    await giveUp('/v1/probe/slow');
+    expect(await statuses(busy, ['/v1/plans'])).toEqual([503]);
+    slowWork.resolve('done');
+    await isFree();
+    log.mockRestore();
   });
 });
 

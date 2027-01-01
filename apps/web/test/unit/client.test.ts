@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createApi, ok } from '@/api/client';
 import { ApiError, describeError, NoAnswer } from '@/api/problem';
+import { withLimit } from '@/api/with-limit';
 import { json, orgId, problem } from './support.js';
 
 type Answer = (request: Request) => Response | Promise<Response>;
@@ -29,6 +30,13 @@ function open(answers: Answer[], tokens: (string | null)[] = ['new']) {
 }
 
 const offline = () => Promise.reject(new TypeError('offline'));
+/** A network that swallows everything. Only giving up ends the waiting. */
+const silence: typeof fetch = (_input, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => {
+      reject(init.signal?.reason as Error);
+    });
+  });
 const me = () => json(200, { id: 'ann' });
 const label = { params: { path: { orgId } }, body: { name: 'Bug', color: '#ff0000' } };
 const created = () => json(201, { id: 'l1' });
@@ -79,6 +87,23 @@ describe('API client', () => {
     // The outcome is known now, so the same again means a second one.
     await ok(api.POST('/v1/orgs/{orgId}/labels', label));
     expect(keyOf(requests[4])).not.toBe(keyOf(requests[0]));
+  });
+
+  it('does not wait for ever when the network is silent', async () => {
+    const api = createApi({
+      apiUrl: 'https://api.test',
+      session: { token: () => Promise.resolve('old') } as never,
+      confirmIdentity: () => Promise.resolve(true),
+      fetch: withLimit(silence, 20),
+    });
+    await expect(ok(api.GET('/v1/me'))).rejects.toBeInstanceOf(NoAnswer);
+    await expect(withLimit(silence, 20)('https://api.test')).rejects.toMatchObject({ name: 'TimeoutError' });
+    // Leaving a page still stops its requests at once.
+    const page = new AbortController();
+    const request = new Request('https://api.test/v1/me', { signal: page.signal });
+    const left = withLimit(silence, 60_000)(request);
+    page.abort();
+    await expect(left).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('waits for a first attempt that is still running', async () => {

@@ -32,23 +32,37 @@ availability.
 
 | # | Boundary | Threat | Controls | Proof |
 |---|---|---|---|---|
-| T1 | 1, 6 | Reading another tenant by changing an ID | Five isolation layers ([2.5](02-system-architecture.md#25-multi-tenancy)) | Generated test: every endpoint, called with another tenant's IDs, must return 404 |
-| T2 | 1 | Raising one's own role | Nobody can grant a permission they lack; the last owner cannot be removed; server-side checks only | Permission matrix test for each role |
-| T3 | 1 | Stolen refresh token | HttpOnly cookie, rotation on use; reuse revokes the whole session family and alerts the user | Replay test |
-| T4 | 1 | Password guessing with leaked lists | Argon2id, breached-password check, limits by account and by IP, MFA | Test with parallel guesses |
-| T5 | 1 | Lockout used to block a real user | Increasing delays instead of a hard lock; known devices are treated separately | Test |
-| T6 | 1 | Script injection through comments or names | Output encoding, sanitized Markdown, strict content security policy, no tokens in local storage | `task.spec.ts` and `start.spec.ts` in a real browser |
-| T7 | 1 | Cross-site request forgery | APIs use bearer tokens; the refresh cookie is SameSite, checked against Origin, and limited to one path | Test |
-| T8 | 2 | Forged or replayed payment webhook | Signature check on the raw body, no older than 5 minutes, unique event ID, state fetched from the provider | `billing.test.ts` |
-| T9 | 3 | Malicious file | Presigned upload to quarantine, size and type checks, malware scan, served as a download from a separate domain | Test files, including EICAR |
-| T10 | 1 | Server-side request forgery through integrations or avatar URLs | No arbitrary URL fetching in version 1; outbound traffic restricted; instance metadata blocked | Configuration check |
-| T11 | 4, 5 | Prompt injection makes the agent act or leak | [AI guardrails](03-ai-architecture.md#36-guardrails): user's permissions, no external tools, approvals | Injection test set |
-| T12 | 6 | SQL injection | Parameterized queries, raw SQL needs review, RLS as backstop | Static analysis |
-| T13 | 1 | One tenant exhausts the service | Limits by IP, user and organization; caps on query cost and page size; job fairness | Load test with an abusive tenant |
-| T14 | all | Vulnerable dependency or build step | Lockfiles, install scripts disabled by default, dependency and image scans, pinned actions, signed images | CI gates |
-| T15 | all | Staff misuse of support access | Separate operator identity, MFA, reason required, time limit, visible to the customer in their audit log | Test |
-| T16 | 6 | Tampering with the audit log | The app role can only insert; daily export to write-once S3 storage | Database grant test |
-| T17 | 1 | Listening in over a WebSocket after losing access, or from another website | Permissions checked on joining and after every change to access; origin check; messages hold IDs only; limits on connections and messages | Tests for each way of losing access |
+| T1 | 1, 6 | Reading another tenant by changing an ID | Five isolation layers ([2.5](02-system-architecture.md#25-multi-tenancy)) | [access.test.ts][access]: every route answers an outsider as if the organization did not exist, and every ID of another one gets 404. [database.test.ts][database]: 400 transactions of two tenants on five connections. [020_isolation.sql][isolation]: every table |
+| T2 | 1 | Raising one's own role | Nobody can grant a permission they lack; the last owner cannot be removed; server-side checks only | [access.test.ts][access]: every route with every role, a role with more than its maker holds, two owners who demote each other |
+| T3 | 1 | Stolen refresh token | HttpOnly cookie, rotation on use; reuse revokes the whole session family and alerts the user | [auth.test.ts][auth]: a copied token ends the session for both and warns the owner |
+| T4 | 1 | Password guessing with leaked lists | Argon2id, breached-password check, limits by account and by IP, MFA | [auth.test.ts][auth]: parallel guesses count in full, one password on many accounts, codes from many browsers |
+| T5 | 1 | Lockout used to block a real user | Increasing delays instead of a hard lock; known devices are treated separately | [auth.test.ts][auth]: strangers cannot lock out the owner |
+| T6 | 1 | Script injection through comments or names | Output encoding, sanitized Markdown, strict content security policy, no tokens in local storage | [task.spec.ts][task] and [start.spec.ts][start] in a real browser. ESLint refuses raw HTML |
+| T7 | 1 | Cross-site request forgery | APIs use bearer tokens; the refresh cookie is SameSite, checked against Origin, and limited to one path | [auth.test.ts][auth]: 403 without our own origin |
+| T8 | 2 | Forged or replayed payment webhook | Signature check on the raw body, no older than 5 minutes, unique event ID, state fetched from the provider | [billing.test.ts][billing]: refused unless signed a moment ago, counts once, may come in the wrong order |
+| T9 | 3 | Malicious file | Presigned upload to quarantine, size and type checks, malware scan, served as a download from a separate domain | [files.test.ts][files]: the EICAR test file, larger than announced, replaced while it is scanned |
+| T10 | 1 | Server-side request forgery through integrations or avatar URLs | No arbitrary URL fetching in version 1; outbound traffic restricted; instance metadata blocked | Review: all three calls to other servers use addresses from our settings. The network rules come with Milestones 13 and 14 |
+| T11 | 4, 5 | Prompt injection makes the agent act or leak | [AI guardrails](03-ai-architecture.md#36-guardrails): user's permissions, no external tools, approvals | [assistant.test.ts][assistant]: a run opens nothing but its own tools, and changes nothing until a person accepts. Cases marked `security` in the [evaluation](../ai/README.md) must all pass |
+| T12 | 6 | SQL injection | Parameterized queries, raw SQL needs review, RLS as backstop | ESLint and Ruff refuse SQL made from text; three reviewed exceptions. [Fuzz test](../testing/README.md#requests-that-nobody-thought-of) |
+| T13 | 1 | One tenant exhausts the service | Limits by IP, user and organization; caps on query cost and page size; job fairness; at most 60% of a server for one organization, and one heavy query at a time | [tenancy.test.ts][tenancy], [api.test.ts][api], and a [load test with a greedy organization](../performance/README.md#one-organization-that-asks-too-much) |
+| T14 | all | Vulnerable dependency or build step | Lockfiles, install scripts disabled by default, dependency and image scans, pinned actions, signed images | CI: gitleaks, Trivy for all three images. Dependabot. Signed images come with Milestone 13 |
+| T15 | all | Staff misuse of support access | Separate operator identity, MFA, reason required, time limit, visible to the customer in their audit log | Nothing to test yet: there is no support access |
+| T16 | 6 | Tampering with the audit log | The app role can only insert; daily export to write-once S3 storage | [030_privileges.sql][privileges]: entries can be neither changed nor deleted. The export comes with Milestone 14 |
+| T17 | 1 | Listening in over a WebSocket after losing access, or from another website | Permissions checked on joining and after every change to access; origin check; messages hold IDs only; limits on connections and messages | [realtime.test.ts][realtime]: each way of losing access, also in the moment of joining |
+
+[access]: ../../apps/core/test/integration/access.test.ts
+[api]: ../../apps/core/test/integration/api.test.ts
+[assistant]: ../../apps/core/test/integration/assistant.test.ts
+[auth]: ../../apps/core/test/integration/auth.test.ts
+[billing]: ../../apps/core/test/integration/billing.test.ts
+[database]: ../../apps/core/test/integration/database.test.ts
+[files]: ../../apps/core/test/integration/files.test.ts
+[isolation]: ../../db/tests/020_isolation.sql
+[privileges]: ../../db/tests/030_privileges.sql
+[realtime]: ../../apps/core/test/integration/realtime.test.ts
+[start]: ../../apps/web/e2e/start.spec.ts
+[task]: ../../apps/web/e2e/task.spec.ts
+[tenancy]: ../../apps/core/test/integration/tenancy.test.ts
 
 ## 4.3 OWASP Top 10 (2025 edition) coverage
 
@@ -77,9 +91,9 @@ availability.
 
 | When | What |
 |---|---|
-| Every pull request | Tenant isolation suite, permission matrix, static analysis, secret and dependency scans |
-| Every build | Container scan, infrastructure policy scan |
-| Nightly on staging | Dynamic scan with ZAP, injection test set |
+| Every pull request | Tenant isolation suite, permission matrix, static analysis, fuzz test, secret and image scans |
+| Every night | The fuzz test with other requests and more of them; the browser tests in Firefox and WebKit |
+| Nightly on staging, from Milestone 14 | Dynamic scan with ZAP, injection test set |
 | Before launch and yearly | External penetration test, including tenant isolation |
 
 ## 4.6 Accepted for now

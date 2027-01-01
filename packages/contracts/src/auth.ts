@@ -1,14 +1,22 @@
 import { z } from 'zod';
 
-export const emailSchema = z.string().trim().toLowerCase().max(320).pipe(z.email());
+import { optionalText, text } from './text.js';
+
+export const emailSchema = z
+  .string()
+  .max(320)
+  .trim()
+  .toLowerCase()
+  .meta({ format: 'email' }) // for the API description, which shows what comes before the pipe
+  .pipe(z.email());
 
 /** Length matters more than symbols. Known leaked passwords are refused separately, by the server. */
 export const newPasswordSchema = z.string().min(12).max(128);
 
-const displayName = z.string().trim().min(1).max(100);
+const displayName = text(100);
 const linkToken = z.string().length(43);
 /** Six digits from an authenticator app, or a recovery code. */
-const secondFactor = z.string().trim().min(6).max(20);
+const secondFactor = optionalText(20).min(6);
 
 export const registerSchema = z.strictObject({ email: emailSchema });
 export const completeRegistrationSchema = z.strictObject({

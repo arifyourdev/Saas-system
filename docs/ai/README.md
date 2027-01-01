@@ -18,7 +18,7 @@ If another program already uses port 8000, choose a free one in both lines, for 
 `AI_URL=http://localhost:8010`.
 
 **With the real model**, put an [OpenAI key](https://platform.openai.com/api-keys) into `.env` as `OPENAI_API_KEY`, and leave out
-`-f infra/compose/compose.demo.yaml`. Every question costs money, from one cent up. Set a monthly limit for the key at
+`-f infra/compose/compose.demo.yaml`. Every question costs money, with the default model a fraction of a cent. Set a monthly limit for the key at
 OpenAI as well, so that a mistake cannot become expensive.
 
 After the demo, or after choosing another `EMBEDDING_MODEL`, everything has to be read again, because vectors of different
@@ -30,7 +30,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml exec postgres \
 ```
 
 Open <http://localhost:3100> and choose **Assistant** in an organization. A Free plan has 50 credits a month, which is
-50 cents of model cost.
+at most 50 cents of model cost.
 
 While you work on the core or the web app with `pnpm dev:...`, start only the AI service in a container. It then has to
 reach the core on your computer:
@@ -54,8 +54,9 @@ AI_CORE_URL=http://host.docker.internal:3000 docker compose --env-file .env -f i
 | Meeting summary | Project, menu Assistant | One answer from pasted notes or a transcript file | 50 |
 | What to do next | First page of an organization | Your open tasks, one answer | 25 |
 
-One credit is one cent of model cost, begun cents count. These are limits. The estimate for an average request is
-[5 cents](../architecture/03-ai-architecture.md#37-model-cost-and-retention).
+One credit is one cent of model cost, begun cents count. These are limits. The default model should need less than a cent for most
+requests, so they count as one credit each. With GPT-6.2 Sol, the
+[estimate for an average request](../architecture/03-ai-architecture.md#37-model-cost-and-retention) is 5 cents.
 
 ## Folders
 
@@ -198,7 +199,7 @@ Sources are numbered and lead to pages of the product.
 | `AI_URL` | Core | Empty | Turns the assistant on. Without it the product says that it has none |
 | `AI_SERVICE_SECRETS` | Core, AI service | Made by `setup:env` | At least 32 characters. Two with a comma while one replaces the other |
 | `OPENAI_API_KEY` | AI service | Empty | The model and the vectors |
-| `AI_MODEL` | AI service | `gpt-6.2-sol` | Needs a row in `ai.model_prices` |
+| `AI_MODEL` | AI service | `gpt-6-luna` | Needs a row in `ai.model_prices`. `gpt-6.2-sol` costs twenty times as much, see [ADR 0021](../adr/0021-openai.md) |
 | `EMBEDDING_MODEL` | AI service | `text-embedding-3-large` | Must be able to give 1024 numbers. After a change, everything is read again, see above |
 | `AI_CORE_URL` | Compose | `http://api:3000` | Where the AI service finds the core. The service itself calls it `CORE_URL` |
 | `AI_WORKER_CONCURRENCY` | AI service | `8` | Runs at once in one worker |
@@ -247,9 +248,9 @@ pnpm evaluate:ai --repeat 3 --limit 2 # with the key from .env. Stops when 2 dol
 ```
 
 Run it after every change of the instructions, the tools or the model, and add `--save` to keep good results for the next
-comparison. **Not all of them have been asked yet.** Three were, as a trial: each took 3 to 9 seconds and cost one cent.
-Every kind of request was also tried once through the whole product: 3 to 10 seconds, one credit each. That shows that it works, not how often it
-is right.
+comparison. **Not all of them have been asked yet, and the default model none.** GPT-6.2 Sol was asked three as a trial: each took 3 to 9
+seconds and cost one cent. Every kind of request was also tried once with it through the whole product: 3 to 10 seconds, one credit each. That
+shows that it works, not how often it is right.
 
 ## Common mistakes
 
@@ -287,5 +288,5 @@ is right.
 - [x] Tenant isolation in the database, in the search and in every tool
 - [x] Pages for conversations, suggestions, usage and settings, usable by keyboard and on a phone
 - [x] The migration was rolled back and applied again
-- [ ] Evaluation with the real model (costs about one dollar for three rounds)
+- [ ] Evaluation with the real model (three rounds cost about 5 cents with the default model, about one dollar with GPT-6.2 Sol)
 - [x] Milestone 10 approved, 2026-12-28

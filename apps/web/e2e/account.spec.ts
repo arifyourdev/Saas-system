@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { newWorkspace, register, send } from './api.ts';
 import { expect, expectAccessible, message, test } from './test.ts';
-import { codeOf } from './totp.ts';
+import { codeOf, lastCodeOf } from './totp.ts';
 
 /** Turns two-step sign-in on. Gives the key, and the recovery codes. */
 async function setUpTwoStep(page: Page): Promise<{ secret: string; codes: string[] }> {
@@ -12,8 +12,7 @@ async function setUpTwoStep(page: Page): Promise<{ secret: string; codes: string
   await page.getByLabel('The 6 digits that the app shows now').fill('000000');
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.getByRole('alert').getByText('This code is not right')).toBeVisible();
-  // Of half a minute ago, which still counts, so that the current one can be used later. Each works once.
-  await page.getByLabel('The 6 digits that the app shows now').fill(codeOf(secret, -1));
+  await page.getByLabel('The 6 digits that the app shows now').fill(await lastCodeOf(secret));
   await page.getByRole('button', { name: 'Turn on' }).click();
   const list = page.getByRole('dialog', { name: 'Keep these recovery codes' }).getByRole('listitem');
   await expect(list).toHaveCount(10);

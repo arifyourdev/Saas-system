@@ -27,7 +27,6 @@ import { ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { ok } from '@/api/client';
 import { formatNumber } from '@/lib/format';
 import { useApi } from '@/services';
 import { Button, IconButton } from '@/ui/button';
@@ -42,6 +41,7 @@ import { useOpenTask } from '../tasks/use-filters';
 import { Card, MoveMenu } from './card';
 import { useCollapsed } from './columns-store';
 import { findTask, moveTo, placeOf, taskAfter } from './move';
+import { boardQuery, few, many } from './query';
 
 interface BoardProps {
   projectId: string;
@@ -50,26 +50,11 @@ interface BoardProps {
   mayAdd: boolean;
 }
 
-/** How many tasks a column shows at first, and at most. Whoever needs more is better served by a list. */
-const few = 50;
-const many = 100;
-
 export function Board({ projectId, filters, mayMove, mayAdd }: BoardProps) {
-  const api = useApi();
-  const { orgId, keys } = useOrg();
+  const { orgId } = useOrg();
   const [limit, setLimit] = useState(few);
-  const query = toBoardQuery(filters);
-  const queryKey = [...keys.project(projectId).board, query, limit];
-  const board = useQuery({
-    queryKey,
-    queryFn: () =>
-      ok(
-        api.GET('/v1/orgs/{orgId}/projects/{projectId}/board', {
-          params: { path: { orgId, projectId }, query: { ...query, limit } },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
+  const query = boardQuery(useApi(), orgId, projectId, filters, limit);
+  const board = useQuery({ ...query, placeholderData: keepPreviousData });
   return (
     <Loaded
       query={board}
@@ -86,9 +71,9 @@ export function Board({ projectId, filters, mayMove, mayAdd }: BoardProps) {
       {(data) => (
         <Columns
           data={data}
-          queryKey={queryKey}
+          queryKey={query.queryKey}
           projectId={projectId}
-          filtered={Object.values(query).some((value) => value !== undefined)}
+          filtered={Object.values(toBoardQuery(filters)).some((value) => value !== undefined)}
           mayMove={mayMove}
           mayAdd={mayAdd}
           onShowMore={

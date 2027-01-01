@@ -23,12 +23,13 @@ Which models and which interface of OpenAI fit an agent that runs for many steps
 | Model | Price per million tokens, input and output | Assessment |
 |---|---|---|
 | GPT-6.3 Astra | $8 and $40 | The strongest, at four times the price |
-| **GPT-6.2 Sol** | $2 and $10 | Made for work with tools, at half the price of the earlier choice |
+| GPT-6.2 Sol | $2 and $10 | Made for work with tools, at half the price of the earlier choice. Milestone 10 was built and tried with it |
 | GPT-6.1 Terra | $1 and $5 | Worth comparing in the evaluation once there is real use |
+| **GPT-6 Luna** | $0.10 and $0.50 | A twentieth of the price of Sol. OpenAI recommends it for focused tasks in large numbers |
 
 ## 4. Selected solution
 
-`gpt-6.2-sol` through the Responses API with `store: false`, and `text-embedding-3-large` cut to 1,024 numbers, which fits the present index. The official Python library makes the calls.
+`gpt-6-luna` through the Responses API with `store: false`, and `text-embedding-3-large` cut to 1,024 numbers, which fits the present index. The official Python library makes the calls.
 
 A conversation is stored in the format of the API, item by item, and sent back unchanged. `agent/items.py`, `agent/model.py` and `agent/answers.py` know this format. The loop, the credits, the tools and the core do not.
 
@@ -38,12 +39,13 @@ The API drops the model's thoughts when anything before them has changed. Keepin
 
 ## 6. Advantages
 
-- Half the price for each token, and one company less that reads customers' texts
+- A fraction of the price for each token, and one company less that reads customers' texts
 - The API enforces the form of reports, including the length of lists and texts
 - A tool call that is not valid JSON goes back to the model with an explanation. Before, the whole answer was thrown away
 
 ## 7. Disadvantages
 
+- Nobody has measured yet whether Luna plans and explains as well as Sol. The evaluation has to show that before customers rely on it
 - The API returns no quotes. The model writes a mark behind a statement, and we show the beginning of the passage that it names
 - If a safety filter stops a request, the run ends. No other model is asked instead
 - When an answer breaks off, nobody tells us how many tokens it took. We estimate them, rather too high than too low
@@ -61,4 +63,4 @@ As in ADR 0010. The limits of the OpenAI account are reached before ours, and ri
 
 ## 10. Future migration strategy
 
-Another provider means new versions of those three files and of `knowledge/embeddings.py`, a new evaluation, and a conversion of stored conversations or a new start for them. Prices are rows in `ai.model_prices`. Another OpenAI model needs only `AI_MODEL` and its price.
+Another provider means new versions of those three files and of `knowledge/embeddings.py`, a new evaluation, and a conversion of stored conversations or a new start for them. Prices are rows in `ai.model_prices`. Another OpenAI model needs only `AI_MODEL` and its price. Conversations go on with it: OpenAI leaves out the thoughts of the former model and keeps what was said.

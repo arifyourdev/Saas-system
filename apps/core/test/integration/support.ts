@@ -1,4 +1,6 @@
 import { generateKeyPairSync, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 
 import type { DynamicModule, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -11,6 +13,7 @@ import { LiveAdapter } from '../../src/modules/realtime/index.js';
 import { Cache } from '../../src/platform/cache/cache.js';
 import { loadApiConfig, loadRealtimeConfig, loadWorkerConfig } from '../../src/platform/config/config.js';
 import { CoreDb } from '../../src/platform/database/core-db.js';
+import type { PoolOptions } from '../../src/platform/database/transaction.js';
 import { AccessTokens } from '../../src/modules/identity/infrastructure/access-tokens.js';
 import { createApiApp } from '../../src/platform/http/api-app.js';
 import { createLogger } from '../../src/platform/logging/logger.js';
@@ -32,10 +35,49 @@ afterAll(async () => {
   await admin.end();
 });
 
-export function openCoreDb(size = 5): CoreDb {
-  const db = new CoreDb({ url: urls.core, size, logger });
+export function openCoreDb(size = 5, options: Partial<PoolOptions> = {}): CoreDb {
+  const db = new CoreDb({ url: urls.core, size, logger, ...options });
   atEnd(() => db.onApplicationShutdown());
   return db;
+}
+
+/**
+ * A line to a server that can go silent, as when a computer loses its power: what is sent on the connections made so far
+ * goes nowhere, and nobody closes them. New connections work, as with a successor.
+ */
+export async function openLine(target: string): Promise<{ url: string; goSilent: () => void }> {
+  const url = new URL(target);
+  const { hostname, port } = url;
+  const sockets = new Set<Socket>();
+  const silent = new WeakSet<Socket>();
+  const server = createServer((near) => {
+    const far = connect(Number(port), hostname);
+    for (const [from, to] of [
+      [near, far],
+      [far, near],
+    ] as const) {
+      sockets.add(from);
+      from.on('data', (data) => {
+        if (!silent.has(near)) to.write(data);
+      });
+      from.on('error', () => undefined);
+      from.on('close', () => {
+        if (from === near || !silent.has(near)) to.destroy();
+      });
+    }
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  atEnd(() => {
+    server.close();
+    for (const socket of sockets) socket.destroy();
+  });
+  url.host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    url: url.href,
+    goSilent: () => {
+      for (const socket of sockets) silent.add(socket);
+    },
+  };
 }
 
 export async function createOrg(): Promise<string> {

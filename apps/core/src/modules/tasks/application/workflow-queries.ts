@@ -1,10 +1,12 @@
 import type { StatusCategory, WorkflowStatus } from '@saas/contracts';
 
 import type { TenantTx } from '../../../platform/database/core-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 
 const selectStatuses = (tx: TenantTx, orgId: string, projectId: string) =>
   tx
     .selectFrom('workflow_statuses')
+    .modifyFront(keepPlan)
     .select(['id', 'name', 'category', 'wip_limit'])
     .where('org_id', '=', orgId)
     .where('project_id', '=', projectId);

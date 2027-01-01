@@ -6,9 +6,10 @@ RUN npm install --global --ignore-scripts pnpm@11.29.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/core/package.json apps/core/
-RUN pnpm install --frozen-lockfile
+# Packages are kept between builds. Without this each change to the code downloads all of them again.
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm exec tsc -b apps/core \
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm exec tsc -b apps/core \
   && pnpm --filter @saas/core deploy --prod --legacy /app
 
 # No shell or package manager: less to patch, and less for an attacker to use.

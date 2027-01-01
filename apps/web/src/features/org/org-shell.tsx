@@ -41,6 +41,7 @@ import { Skeleton } from '@/ui/loaded';
 import { Tile } from '@/ui/tile';
 import { Title } from '@/ui/title';
 import { NewTaskDialog } from '../tasks/new-task-dialog';
+import { useHeadStart } from './head-start';
 import { MfaRequired } from './mfa-required';
 import { OrgProvider, useLivePlace, useOrg, useOrgState } from './org-context';
 import { useOrganizations } from './organizations';
@@ -49,6 +50,7 @@ import { useSidebar } from './sidebar-store';
 
 export function OrgShell({ orgId, children }: { orgId: string; children: ReactNode }) {
   const { state, error, queries } = useOrgState(orgId);
+  useHeadStart(orgId);
   const final = error instanceof ApiError && error.problem.status < 500 && error.code !== 'rate_limited';
   useLivePlace(orgId, null, state !== null && !final);
   useEffect(() => {

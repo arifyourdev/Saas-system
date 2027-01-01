@@ -13,8 +13,9 @@ import type {
   TaskDetail,
   WorkflowStatus,
 } from '@saas/contracts';
-import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { CoreDb } from '../../src/platform/database/core-db.js';
 import {
   addMember,
   admin,
@@ -168,6 +169,23 @@ describe('creating tasks', () => {
     }
     expect((await send('Late', { parentId: parent.id })).body.code).toBe('invalid_reference');
     expect(await count(`core.outbox_events WHERE type = 'task.deleted' AND org_id = $1`, [org.id])).toBe(3);
+  });
+
+  test('nothing around a deleted task can be read or added any more', async () => {
+    const { id } = await create('Gone');
+    const [task, { b }] = [`${base}/tasks/${id}`, owner];
+    const file = { fileName: 'a.txt', sizeBytes: 1, contentType: 'text/plain' };
+    const around = () =>
+      Promise.all([
+        ...['', '/comments', '/attachments', '/activity'].map((path) => b.get(task + path)),
+        b.post(`${task}/comments`, { body: 'Hello' }),
+        b.post(`${task}/attachments`, file),
+        b.send('PUT', `${task}/watch`),
+        edit(id, { title: 'Back' }, 1),
+      ]).then((answers) => answers.map((answer) => answer.status));
+    expect(await around()).toEqual([200, 200, 200, 200, 201, 201, 200, 200]);
+    await b.send('DELETE', task);
+    expect(await around()).toEqual(Array(8).fill(404));
   });
 });
 
@@ -438,9 +456,13 @@ describe('finding tasks', () => {
     await joinProject(org, project.id, userId, 'developer');
     const label = (await owner.b.post(`${base}/labels`, { name: randomUUID(), color: '#112233' }))
       .body as Label;
+    const { id: milestoneId } = (
+      await owner.b.post(`${base}/projects/${project.id}/milestones`, { name: 'Beta' })
+    ).body as { id: string };
     await create('a', { priority: 'low', dueDate: '2027-03-01', assigneeUserId: userId });
     await create('b', { priority: 'urgent', labelIds: [label.id] });
     await create('c', {
+      milestoneId,
       priority: 'low',
       dueDate: '2027-01-01',
       labelIds: [label.id],
@@ -462,10 +484,40 @@ describe('finding tasks', () => {
     expect(await found('&closed=false&dueTo=2027-02-01')).toBe('ec');
     expect(await found('&dueFrom=2027-02-01&dueTo=2027-02-28')).toBe('ed');
     expect(await found('&category=done')).toBe('d');
-    expect(await found('&milestoneId=none&createdBy=me')).toBe('edcba');
+    expect(await found('&milestoneId=none&createdBy=me')).toBe('edba');
+    expect(await found(`&milestoneId=${milestoneId}&createdBy=${owner.userId}`)).toBe('c');
+    expect(await found(`&createdBy=${userId}`)).toBe('');
     for (const bad of ['?sort=board', '?dueTo=2027-02-30', '?assignee=nobody', '?cursor=x']) {
       expect((await owner.b.get(`${base}/tasks${bad}`)).status, bad).toBe(400);
     }
+  });
+
+  test('a cursor works only for the order it came from', async () => {
+    for (const dueDate of ['2027-01-01', '2027-01-02']) await create(dueDate, { dueDate });
+    const sorts = ['-createdAt', '-updatedAt', 'dueDate', '-priority'];
+    const list = (sort: string) => owner.b.get(`${base}/tasks?projectId=${project.id}&limit=1&sort=${sort}`);
+    const page = (sort: string, cursor: string) => list(`${sort}&cursor=${cursor}`);
+    const cursors = await Promise.all(
+      sorts.map(async (sort) => {
+        const { nextCursor } = (await list(sort)).body;
+        expect((await page(sort, nextCursor)).status, sort).toBe(200);
+        return nextCursor as string;
+      }),
+    );
+    for (const position of [
+      '9'.repeat(30),
+      '2027-02-30',
+      '2027-02-30 10:00:00+00',
+      '10:00:00 Nowhere/City',
+    ]) {
+      cursors.push(Buffer.from(JSON.stringify({ position, id: randomUUID() })).toString('base64url'));
+    }
+    const answers = await Promise.all(
+      sorts.map((sort) => Promise.all(cursors.map(async (cursor) => (await page(sort, cursor)).status))),
+    );
+    expect(answers).toEqual(
+      sorts.map((sort) => cursors.map((_, from) => (sorts[from] === sort ? 200 : 400))),
+    );
   });
 
   test('search finds words, phrases and keys, the best match first', async () => {
@@ -500,6 +552,36 @@ describe('finding tasks', () => {
     await joinProject(org, hidden.id, userId, 'project_viewer');
     expect(await titles(`?q=${word}`, b)).toEqual([secret.title]);
   });
+});
+
+test('labels, links and columns have a limit', async () => {
+  /** In portions, because a server refuses an organization that asks for too much at once. */
+  const many = async <T>(total: number, make: (n: number) => Promise<T>) => {
+    const made: T[] = [];
+    while (made.length < total) {
+      const portion = Array.from({ length: Math.min(total - made.length, 20) }, (_, n) => made.length + n);
+      made.push(...(await Promise.all(portion.map(make))));
+    }
+    return made;
+  };
+  const labels = await many(21, async () => {
+    const label = await owner.b.post(`${base}/labels`, { name: randomUUID(), color: '#112233' });
+    return (label.body as Label).id;
+  });
+  const others = await many(51, (n) => create(`Other ${n}`));
+  const { id } = await create('Popular', { labelIds: labels.slice(1) });
+  const refused = async (answer: ReturnType<Browser['send']>) => (await answer).body.detail as unknown;
+  const put = (path: string) => owner.b.send('PUT', `${base}/tasks/${id}/${path}`);
+  expect(await refused(put(`labels/${labels[0]}`))).toBe('A task can have 20 labels');
+  await many(50, (n) => put(`blockers/${others[n]?.id}`));
+  expect(await refused(put(`blockers/${others[50]?.id}`))).toBe('A task can wait for 50 others');
+  const popular = await read(id);
+  expect([popular.labelIds.length, popular.blockedBy.length]).toEqual([20, 50]);
+
+  const addColumn = (n: number) =>
+    owner.b.post(`${base}/projects/${project.id}/statuses`, { name: `Column ${n}`, category: 'in_progress' });
+  for (let n = statuses.length; n < 30; n++) expect((await addColumn(n)).status).toBe(201);
+  expect(await refused(addColumn(31))).toBe('A project can have 30 statuses');
 });
 
 test('labels are shared, unique, and disappear from tasks when deleted', async () => {
@@ -603,6 +685,20 @@ describe('comments', () => {
   });
 });
 
+test('summaries and searches wait in the line for heavy work, and lists do not', async () => {
+  const tenant = vi.spyOn(app.get(CoreDb, { strict: false }), 'tenant');
+  const heavy = async (path: string) => {
+    tenant.mockClear();
+    expect((await owner.b.get(`${base}/${path}`)).status).toBe(200);
+    return tenant.mock.calls.some(([, , options]) => options?.heavy);
+  };
+  expect(await heavy(`projects/${project.id}/summary`)).toBe(true);
+  expect(await heavy('tasks?q=door')).toBe(true);
+  expect(await heavy('tasks')).toBe(false);
+  expect(await heavy(`projects/${project.id}/board`)).toBe(false);
+  tenant.mockRestore();
+});
+
 describe('the overview of a project', () => {
   /** A day where it is already tomorrow for half of the world, counted from today there. */
   const zone = 'Pacific/Kiritimati';
@@ -621,7 +717,9 @@ describe('the overview of a project', () => {
     await create('Today', { dueDate: day(0), priority: 'high', ...mine });
     await create('In a week', { dueDate: day(7), priority: 'urgent' });
     await create('Later', { dueDate: day(8) });
-    const [done, dropped, old, deleted] = await Promise.all(['A', 'B', 'C', 'D'].map((name) => create(name)));
+    const [done, dropped, old, deleted] = await Promise.all(
+      ['A', 'B', 'C', 'D'].map((name) => create(name, mine)),
+    );
     for (const [task, category] of [
       [done, 'done'],
       [dropped, 'cancelled'],

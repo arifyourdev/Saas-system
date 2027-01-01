@@ -2,8 +2,8 @@
 
 ## 6.1 Repository layout
 
-One repository, so an API change and its client change land together. `infra/terraform`,
-`infra/observability` and the top-level `tests/` do not exist yet.
+One repository, so an API change and its client change land together. `infra/terraform` and
+`infra/observability` do not exist yet.
 
 ```text
 saas-system/
@@ -27,7 +27,7 @@ saas-system/
 │   ├── compose/           Local environment, Nginx
 │   ├── terraform/
 │   └── observability/     Collector, dashboards, alerts
-├── tests/                 Load
+├── load/                  Load, stress and failure tests
 ├── docs/
 └── .github/workflows/
 ```
@@ -65,6 +65,20 @@ Milestone 11.
 
 **Open:** the brief asks for reports and statistics, but none of the 14 milestones includes them. The tables for them exist since
 Milestone 2.
+
+### What the load tests left for Milestones 13 and 14
+
+| Milestone | To do | Why |
+|---|---|---|
+| 13 | Build the images with exactly the packages of the lockfile. `pnpm deploy --legacy` chooses versions again | The image could contain something that no test has seen |
+| 13 | A search for weaknesses in our own code on every pull request | [Promised](04-security.md#45-security-testing), and so far [done by hand](../testing/README.md#known-weaknesses) |
+| 13 | Keep the script files of earlier releases for some days | A page that was open during the release loads parts of itself later |
+| 14 | `/v1` and `/realtime` under the address of the web app, over HTTP/2 | First visits from far away: [2.9 → 2.4 s](../performance/README.md#the-first-page) |
+| 14 | A new API server gets a few requests of our own before the load balancer sends it people | Measured: with 50 boards a second from the start, a new server took 1.1 s for each in its first two seconds, and 20 ms from the seventh on |
+| 14 | Load balancer: to the server with the fewest open requests | With taking turns, a slow server collects waiting requests |
+| 14 | Health check of the load balancer on `/health/live`, not `/health/ready` | AWS replaces servers that fail it. A failover of the database would restart all of them |
+| 14 | The limits for silent connections during real failovers of RDS and ElastiCache. In the parameters of the database, `tcp_keepalives_idle` of a few minutes instead of two hours | Tried here only with containers that lose their network. The database does not notice for two hours that a PgBouncer has disappeared, and keeps its 30 connections |
+| 14 | The load test again: 600 requests a second for 15 minutes, 1,200 for a few minutes, and a failover to the second data center meanwhile | [Not provable on a laptop](../performance/README.md#known-limits) |
 
 ## 6.4 Branches and releases
 

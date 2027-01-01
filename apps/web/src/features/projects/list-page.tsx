@@ -14,7 +14,7 @@ export function ListPage() {
   return (
     <div className="grid gap-4 p-4 sm:p-6">
       <FilterBar projectId={project.id} faces>
-        <ListControls />
+        <ListControls projectId={project.id} />
       </FilterBar>
       <TaskList
         label={`Tasks of ${project.name}`}

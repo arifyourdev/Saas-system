@@ -70,6 +70,10 @@ export function groupByDue<T extends { dueDate: string | null }>(
   });
 }
 
+/** Over all projects the server sorts only open tasks by due date. The rest may be many years of finished work. */
+export const onlyOpen = ({ q, sort, due, projectId, assignee = 'none' }: TaskFilters): boolean =>
+  q === undefined && (sort === 'due' || due !== undefined) && !projectId && assignee === 'none';
+
 export function toTaskQuery(filters: TaskFilters, today: string) {
   const { q, state = 'open', projectId, statusId, category, due, sort = 'newest' } = filters;
   return {
@@ -79,7 +83,14 @@ export function toTaskQuery(filters: TaskFilters, today: string) {
     statusId,
     category,
     // Only what is still open can be overdue.
-    closed: due === 'overdue' ? 'false' : state === 'all' ? undefined : state === 'closed' ? 'true' : 'false',
+    closed:
+      due === 'overdue' || onlyOpen(filters)
+        ? 'false'
+        : state === 'all'
+          ? undefined
+          : state === 'closed'
+            ? 'true'
+            : 'false',
     dueFrom: due === 'week' ? today : undefined,
     dueTo: due === 'overdue' ? addDays(today, -1) : due === 'week' ? addDays(today, 7) : undefined,
     // A search is sorted by how well it matches.

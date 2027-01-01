@@ -9,6 +9,7 @@ export {
   readTeamPermissions,
   readVisibleProjectIds,
   requireInProject,
+  requireInProjectOf,
   visibleProject,
   whoCanOpen,
   type Reader,

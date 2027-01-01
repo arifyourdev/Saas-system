@@ -54,7 +54,7 @@ Each has a proposed resolution. Approving Milestone 1 accepts these.
 
 ## 1.5 Quality targets
 
-These are design targets to validate in Milestone 12. They are not claims about performance.
+These are design targets. The [performance guide](../performance/README.md) says which of them were measured, where, and which are still open.
 
 | Quality | Target | Measured by |
 |---|---|---|
@@ -78,4 +78,4 @@ circumstances change.
 | D1 | Leave MongoDB out of version 1? | Yes | Including it adds a second database to secure, back up and isolate by tenant, for no functional gain |
 | D2 | Is this a commercial launch or a portfolio system? | Production design, with a small environment you start when needed | An always-on production footprint costs far more than a demo one ([cost](05-capacity-and-cost.md#54-running-cost)) |
 | D3 | Can your company open a Stripe account in its country? | Yes, Stripe | If not, a merchant of record such as Paddle replaces it. Milestone 2 includes payment tables, so tell me early |
-| D4 | Which AI model, given its price and 30-day data retention? | Claude Opus 5.6. Changed to GPT-6.2 Sol in Milestone 10 ([ADR 0021](../adr/0021-openai.md)) | It is the main variable cost, and retention may matter to enterprise customers ([AI, 3.7](03-ai-architecture.md#37-model-cost-and-retention)) |
+| D4 | Which AI model, given its price and 30-day data retention? | Claude Opus 5.6. Changed to OpenAI in Milestone 10, now GPT-6 Luna ([ADR 0021](../adr/0021-openai.md)) | It is the main variable cost, and retention may matter to enterprise customers ([AI, 3.7](03-ai-architecture.md#37-model-cost-and-retention)) |

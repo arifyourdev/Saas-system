@@ -25,6 +25,8 @@ FROM hot, (VALUES
   (7, 'Everything assigned to someone', 'tasks_assigned_idx',
    'SELECT id, number, title FROM core.tasks WHERE assignee_user_id = :usr AND deleted_at IS NULL ORDER BY id DESC LIMIT 50'),
   (8, 'Newest notifications', 'notifications_feed_idx',
-   'SELECT id, type, task_id FROM core.notifications WHERE recipient_user_id = :usr ORDER BY id DESC LIMIT 50')
+   'SELECT id, type, task_id FROM core.notifications WHERE recipient_user_id = :usr ORDER BY id DESC LIMIT 50'),
+  (9, 'A whole board', 'tasks_board_idx',
+   'SELECT top.id FROM core.workflow_statuses s CROSS JOIN LATERAL (SELECT id FROM core.tasks WHERE project_id = :prj AND status_id = s.id AND deleted_at IS NULL ORDER BY rank, id LIMIT 51) top WHERE s.project_id = :prj')
 ) q (n, name, index_name, sql);
 GRANT SELECT ON hot, key_queries TO app_core;

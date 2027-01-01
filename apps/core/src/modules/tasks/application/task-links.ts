@@ -7,8 +7,9 @@ import { AppError } from '../../../platform/errors/app-error.js';
 import { explaining } from '../../../platform/errors/problem.js';
 import { appendEvent } from '../../../platform/events/event.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
+import { readVisibleProjectIds } from '../../access/index.js';
 import { recordActivity } from './activity.js';
-import { readTask, requireInTask, watch, type TaskPlace } from './task-queries.js';
+import { idArray, readTask, requireInTask, watch, type TaskPlace } from './task-queries.js';
 
 const maxLabels = 20;
 const maxBlockers = 50;
@@ -60,7 +61,7 @@ export class TaskLinks {
 
   /** The blocker can be in another project, if the person can see that one too. */
   async addBlocker(access: OrgAccess, taskId: string, blockerId: string): Promise<TaskDetail> {
-    return await this.db.tenant(access, (tx) => addBlocker(tx, access, taskId, blockerId));
+    return await this.db.tenant(access, (tx) => addBlockers(tx, access, taskId, [blockerId]));
   }
 
   async removeBlocker(access: OrgAccess, taskId: string, blockerId: string): Promise<void> {
@@ -98,30 +99,40 @@ export class TaskLinks {
   }
 }
 
-/** In a transaction that can hold more. */
-export async function addBlocker(
+/** In a transaction that can hold more. All at once, because a suggested plan can have two thousand of them. */
+export async function addBlockers(
   tx: TenantTx,
   access: OrgAccess,
   taskId: string,
-  blockerId: string,
+  blockerIds: readonly string[],
 ): Promise<TaskDetail> {
+  const { orgId, userId } = access;
   return await explaining(rules, async () => {
     const place = await requireInTask(tx, access, taskId, 'task.update');
-    await requireInTask(tx, access, blockerId, 'project.read');
+    const found = await tx
+      .selectFrom('tasks')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('id', '=', idArray(blockerIds))
+      .where('project_id', '=', idArray(await readVisibleProjectIds(tx, access)))
+      .where('deleted_at', 'is', null)
+      .execute();
+    if (found.length < new Set(blockerIds).size) throw new AppError('not_found');
     const added = await tx
       .insertInto('task_dependencies')
-      .values({
-        org_id: access.orgId,
-        blocker_task_id: blockerId,
-        blocked_task_id: taskId,
-        created_by: access.userId,
-      })
+      .values(
+        found.map(({ id }) => ({
+          org_id: orgId,
+          blocker_task_id: id,
+          blocked_task_id: taskId,
+          created_by: userId,
+        })),
+      )
       .onConflict((conflict) => conflict.doNothing())
-      .executeTakeFirst();
-    if (added.numInsertedOrUpdatedRows) {
-      // By ID: the key of a task in a hidden project would tell readers of this history that it exists.
-      await announce(tx, access, place, 'task.blocker_added', 'blockers', { taskId: blockerId });
-    }
+      .returning('blocker_task_id as taskId')
+      .execute();
+    // By ID: the key of a task in a hidden project would tell readers of this history that it exists.
+    await announce(tx, access, place, 'task.blocker_added', 'blockers', ...added);
     const task = await readTask(tx, access, place);
     if (task.blockedBy.length > maxBlockers) {
       throw new AppError('rule_violated', `A task can wait for ${maxBlockers} others`);
@@ -136,9 +147,13 @@ async function announce(
   { id, projectId }: TaskPlace,
   action: string,
   field: string,
-  changes: Record<string, Json>,
+  ...changes: Record<string, Json>[]
 ): Promise<void> {
-  await recordActivity(tx, { orgId, projectId, taskId: id, actorUserId: userId, action, changes });
+  if (changes.length === 0) return;
+  await recordActivity(
+    tx,
+    ...changes.map((one) => ({ orgId, projectId, taskId: id, actorUserId: userId, action, changes: one })),
+  );
   await appendEvent(tx, {
     type: 'task.updated',
     orgId,

@@ -1,0 +1,65 @@
+name: Nightly
+
+# What takes too long for every change, and what can break without one.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Many unusual requests, others every night
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { NEXT_TELEMETRY_DISABLED: '1' }
+    steps:
+      - uses: &checkout actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: &pnpm pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: &node actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: &node-options { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # The same command with the number of this run repeats a failure on any computer.
+      - run: pnpm test:fuzz --seed ${{ github.run_number }} --max-examples 250
+
+  browsers:
+    name: Web app in ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { browser: [firefox, webkit] }
+    env: { NEXT_TELEMETRY_DISABLED: '1', TEST_BROWSER: '${{ matrix.browser }}' }
+    steps:
+      - uses: *checkout
+        with: { persist-credentials: false }
+      - uses: *pnpm
+      - uses: *node
+        with: *node-options
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @saas/web exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: 'report-${{ matrix.browser }}', path: apps/web/playwright-report, retention-days: 7 }
+
+  dependencies:
+    name: Weaknesses found in what we use since yesterday
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: *checkout
+        with: { persist-credentials: false }
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          {
+            scan-type: fs,
+            scan-ref: .,
+            scanners: vuln,
+            severity: 'HIGH,CRITICAL',
+            ignore-unfixed: true,
+            exit-code: '1',
+          }

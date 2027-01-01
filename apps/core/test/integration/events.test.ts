@@ -15,7 +15,7 @@ import { OutboxRelay } from '../../src/platform/events/outbox-relay.js';
 import { AppError } from '../../src/platform/errors/app-error.js';
 import { Maintenance } from '../../src/platform/maintenance/maintenance.js';
 import { connectBlockingRedis, connectRedis } from '../../src/platform/queue/redis.js';
-import { admin, count, createOrg, logger, openCoreDb, startWorker, urls } from './support.js';
+import { admin, count, createOrg, logger, openCoreDb, openLine, startWorker, urls } from './support.js';
 
 type ReadableSpan = Parameters<NonNullable<NodeSDKConfiguration['traceExporter']>['export']>[0][number];
 
@@ -305,22 +305,55 @@ test('the queues do not wait for live updates, which may be down', async () => {
   await settled(id);
 });
 
+test('a Redis that disappears without a word is given up after a while, and its successor is found', async () => {
+  const line = await openLine(urls.cache);
+  const own = connectRedis(line.url, logger);
+  const ask = () => own.ping().catch((error: unknown) => String(error));
+  await expect.poll(ask).toBe('PONG');
+  line.goSilent();
+  expect(await ask()).toMatch(/timed out|timeout/);
+  await expect.poll(ask, { timeout: 5_000 }).toBe('PONG');
+  own.disconnect();
+});
+
 test('a worker starts and reports not ready while Redis is down', async () => {
   const app = await startWorker({ REDIS_QUEUE_URL: 'redis://127.0.0.1:1' });
   const ready = await app.inject('/health/ready');
   expect(ready.json()).toEqual({ status: 'unavailable', checks: { database: 'up', queue: 'down' } });
 });
 
+/** Marks an event as published long ago, with no job in Redis and no record from the consumer. */
+const publishedBefore = (id: string, period: string) =>
+  admin.query(`UPDATE core.outbox_events SET published_at = now() - $2::interval WHERE aggregate_id = $1`, [
+    id,
+    period,
+  ]);
+
 test('events that Redis lost are found and queued again', async () => {
-  const lost = await emit();
-  // Marked as published long ago, with no job in Redis and no record from the consumer.
-  await admin.query(
-    `UPDATE core.outbox_events SET published_at = now() - interval '6 minutes' WHERE aggregate_id = $1`,
-    [lost],
-  );
-  expect(await relay.republishUnprocessed()).toBe(1);
+  const [lost, longLost] = [await emit(), await emit()];
+  await publishedBefore(lost, '6 minutes');
+  await publishedBefore(longLost, '3 hours');
+  expect(await relay.republishUnprocessed('15 minutes')).toBe(1);
   await settled(lost);
-  expect(await relay.republishUnprocessed()).toBe(0);
+  expect(await relay.republishUnprocessed('15 minutes')).toBe(0);
+  expect(await relay.republishUnprocessed('1 day')).toBe(1);
+  await settled(longLost);
+});
+
+test('what waits on purpose is not taken for lost', async () => {
+  const patient = Object.assign(new Recorder(), { name: 'test-patient', delaySeconds: 600 });
+  const own = new EventQueues([patient], connectRedis(urls.queue, logger));
+  const waiting = new Queue(queueName(patient), { connection: connectBlockingRedis(urls.queue, logger) });
+  await vi.waitUntil(() => own.ping().then(...[() => true, () => false]));
+  const search = new OutboxRelay(systemDb, own, live, logger);
+  const id = await emit();
+  await publishedBefore(id, '14 minutes');
+  expect(await search.republishUnprocessed('15 minutes')).toBe(0);
+  await publishedBefore(id, '16 minutes');
+  expect(await search.republishUnprocessed('15 minutes')).toBe(1);
+  await waiting.obliterate({ force: true });
+  await waiting.close();
+  await own.onApplicationShutdown();
 });
 
 test('upkeep deletes what is finished, keeps unpublished events and has billing compared', async () => {
@@ -355,7 +388,7 @@ test('upkeep deletes what is finished, keeps unpublished events and has billing 
   await admin.query('UPDATE core.billing_customers SET checkout_started_at = now() WHERE org_id = $1', [
     paying,
   ]);
-  const maintenance = new Maintenance(systemDb, relay, redis, logger);
+  const maintenance = new Maintenance(systemDb, relay, redis, logger, { hasAssistant: true });
   for (const task of Object.keys(maintenance.tasks)) await maintenance.run(task);
   expect(await count('core.outbox_events WHERE aggregate_id = $1', [old])).toBe(0);
   expect(await count('core.outbox_events WHERE aggregate_id = $1', [stuck])).toBe(1);

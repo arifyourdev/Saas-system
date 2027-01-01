@@ -90,20 +90,22 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Repairs jobs that Redis lost. Queues again every event published in the last day that a consumer has
-   * still not recorded after five minutes. Returns how many it looked at, dead letters included.
+   * Repairs jobs that Redis lost. Queues again every event that was due in this period and that a consumer
+   * has still not recorded five minutes later. Returns how many it looked at, dead letters included.
    */
-  async republishUnprocessed(): Promise<number> {
+  async republishUnprocessed(period: '15 minutes' | '1 day'): Promise<number> {
     let total = 0;
     for (const consumer of this.queues.consumers) {
+      // What waits on purpose is not lost.
+      const due = sql<Date>`now() - make_interval(secs => ${consumer.delaySeconds ?? 0})`;
       let after = '00000000-0000-0000-0000-000000000000';
       for (;;) {
         const rows = await this.db.transaction((tx) =>
           tx
             .selectFrom('outbox_events as e')
             .selectAll('e')
-            .where('e.published_at', '>', sql<Date>`now() - interval '1 day'`)
-            .where('e.published_at', '<', sql<Date>`now() - interval '5 minutes'`)
+            .where('e.published_at', '>', sql<Date>`${due} - ${period}::interval`)
+            .where('e.published_at', '<', sql<Date>`${due} - interval '5 minutes'`)
             .where('e.type', 'in', [...consumer.eventTypes])
             .where('e.id', '>', after)
             .where((eb) =>

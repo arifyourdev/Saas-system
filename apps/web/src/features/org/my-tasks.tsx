@@ -4,29 +4,24 @@ import type { Task } from '@saas/contracts';
 import { clsx } from 'clsx';
 import Link from 'next/link';
 
-import { ok } from '@/api/client';
 import { useList } from '@/api/use-list';
 import { today } from '@/lib/format';
 import { Empty, Loaded, More, Skeleton } from '@/ui/loaded';
 import { textLink } from '../auth/text-link';
 import { DueDay, PriorityIcon, priorityNames, StatusChip, TaskMark } from '../tasks/bits';
-import { groupByDue, toTaskQuery } from '../tasks/filters';
+import { groupByDue } from '../tasks/filters';
+import { myTaskPages } from '../tasks/queries';
 import { useOpenTask } from '../tasks/use-filters';
 import { useOrg } from './org-context';
 
 const names = { overdue: 'Overdue', today: 'Today', week: 'In the next 7 days', later: 'Later' } as const;
-const limit = 20;
 
 /** What has a date and waits for this person, the most pressing first. */
 export function MyTasks() {
-  const { orgId, keys } = useOrg();
+  const { orgId } = useOrg();
   const { taskId, open } = useOpenTask();
-  const query = toTaskQuery({ assignee: 'me', sort: 'due' }, today());
-  const tasks = useList([...keys.tasks, query, limit], (api, cursor) =>
-    ok(
-      api.GET('/v1/orgs/{orgId}/tasks', { params: { path: { orgId }, query: { ...query, cursor, limit } } }),
-    ),
-  );
+  const { key, read } = myTaskPages(orgId);
+  const tasks = useList(key, read);
   return (
     <Loaded query={tasks} skeleton={<Skeleton rows={5} className="h-11" />}>
       {(list) =>

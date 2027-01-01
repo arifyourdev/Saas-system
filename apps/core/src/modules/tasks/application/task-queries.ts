@@ -6,13 +6,14 @@ import {
   type TaskDetail,
   type TaskQuery,
 } from '@saas/contracts';
-import { sql, type SqlBool } from 'kysely';
+import { sql, type Expression, type SqlBool } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 
 import type { TenantTx } from '../../../platform/database/core-db.js';
+import { keepPlan } from '../../../platform/database/prepared.js';
 import { AppError } from '../../../platform/errors/app-error.js';
 import type { OrgAccess } from '../../../platform/http/access.js';
-import { readVisibleProjectIds, requireInProject } from '../../access/index.js';
+import { readVisibleProjectIds, requireInProjectOf } from '../../access/index.js';
 
 export interface TaskPlace {
   id: string;
@@ -26,16 +27,10 @@ export async function requireInTask(
   taskId: string,
   permission: ProjectPermission,
 ): Promise<TaskPlace> {
-  const task = await tx
-    .selectFrom('tasks')
-    .select('project_id')
-    .where('org_id', '=', access.orgId)
-    .where('id', '=', taskId)
-    .where('deleted_at', 'is', null)
-    .executeTakeFirst();
-  if (!task) throw new AppError('not_found');
-  await requireInProject(tx, access, task.project_id, permission);
-  return { id: taskId, projectId: task.project_id };
+  const project = sql<string>`(select k.project_id from core.tasks k
+    where k.org_id = ${access.orgId} and k.id = ${taskId} and k.deleted_at is null)`;
+  const { projectId } = await requireInProjectOf(tx, access, project, permission);
+  return { id: taskId, projectId };
 }
 
 /** A date without a time, as text. The driver would turn it into a moment, which can be another day elsewhere. */
@@ -43,15 +38,36 @@ export const dateText = (column: string) => sql<string | null>`${sql.ref(column)
 
 export const idArray = (ids: readonly string[]) => sql<string>`any(${ids}::uuid[])`;
 
-/** Tasks in these projects. The list must hold only projects that the caller can see. */
+/** With "any" the database cannot read one project in index order, and would sort all of its tasks each time. */
+export const oneOf = (ids: readonly string[]) => (ids.length === 1 ? (ids[0] ?? '') : idArray(ids));
+
+/**
+ * Everything a list shows about these tasks. `picked` is a query with one column, their `id`. It must find only tasks in
+ * projects that the caller can see: nothing here checks it.
+ *
+ * OFFSET 0 makes PostgreSQL look them up one by one. If it may choose, it can prefer to read all tasks of the
+ * organization once, which is right for an average one and takes 300 ms in one with a million tasks.
+ */
 export const selectTasks = (
   tx: TenantTx,
   orgId: string,
-  projectIds: readonly string[],
-  visible = projectIds,
+  picked: Expression<unknown>,
+  visible: readonly string[],
 ) =>
   tx
-    .selectFrom('tasks as t')
+    .selectFrom(sql<{ id: string }>`(${picked})`.as<'k'>(sql`k(id)`))
+    .innerJoinLateral(
+      (eb) =>
+        eb
+          .selectFrom('tasks')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .whereRef('id', '=', 'k.id')
+          .where('deleted_at', 'is', null)
+          .offset(sql<number>`0`)
+          .as('t'),
+      (join) => join.onTrue(),
+    )
     .innerJoin('projects as p', (join) =>
       join.onRef('p.org_id', '=', 't.org_id').onRef('p.id', '=', 't.project_id'),
     )
@@ -108,11 +124,7 @@ export const selectTasks = (
         .where('b.deleted_at', 'is', null)
         .where('b.project_id', '=', idArray(visible))
         .as('open_blockers'),
-    ])
-    .where('t.org_id', '=', orgId)
-    // With "any" the database cannot read one project in index order, and would sort all of its tasks each time.
-    .where('t.project_id', '=', projectIds.length === 1 ? (projectIds[0] ?? '') : idArray(projectIds))
-    .where('t.deleted_at', 'is', null);
+    ]);
 
 type TaskRow = Awaited<ReturnType<ReturnType<typeof selectTasks>['executeTakeFirstOrThrow']>>;
 
@@ -165,7 +177,8 @@ export async function readTask(tx: TenantTx, access: OrgAccess, place: TaskPlace
         .where('o.project_id', '=', idArray(visible))
         .orderBy('o.id'),
     );
-  const row = await selectTasks(tx, access.orgId, [place.projectId], visible)
+  const row = await selectTasks(tx, access.orgId, sql`select ${place.id}::uuid`, visible)
+    .modifyFront(keepPlan)
     .innerJoin('identity.users as c', 'c.id', 't.created_by')
     .select((eb) => [
       't.description',
@@ -184,7 +197,6 @@ export async function readTask(tx: TenantTx, access: OrgAccess, place: TaskPlace
         )
         .as('watching'),
     ])
-    .where('t.id', '=', place.id)
     .executeTakeFirst();
   if (!row) throw new AppError('not_found');
   return {
@@ -214,14 +226,17 @@ export async function watch(
 /** Everything that lists and boards can be narrowed down by. */
 export type TaskFilter = Partial<Omit<TaskQuery, 'cursor' | 'limit' | 'q' | 'projectId'>>;
 
-/** For a query over tasks as `t` and their statuses as `s`. */
+/** For a query over tasks as `t`. */
 export function filterTasks({ userId }: OrgAccess, query: TaskFilter) {
   const conditions = [sql<SqlBool>`true`];
   const add = (condition: ReturnType<typeof sql<SqlBool>>) => conditions.push(condition);
   const { statusId, category, closed, assignee, createdBy, priority } = query;
   const { labelId, milestoneId, parentId, dueFrom, dueTo, sort } = query;
   if (statusId) add(sql`t.status_id = ${statusId}`);
-  if (category) add(sql`s.category = ${category}`);
+  if (category) {
+    add(sql`exists (select 1 from core.workflow_statuses c
+      where c.org_id = t.org_id and c.id = t.status_id and c.category = ${category})`);
+  }
   if (closed !== undefined) add(closed ? sql`t.completed_at is not null` : sql`t.completed_at is null`);
   if (assignee === 'none') add(sql`t.assignee_user_id is null`);
   else if (assignee) add(sql`t.assignee_user_id = ${assignee === 'me' ? userId : assignee}`);

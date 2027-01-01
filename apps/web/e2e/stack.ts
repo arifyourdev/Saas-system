@@ -79,6 +79,13 @@ const compose = (...args: string[]) =>
     },
   );
 
+/** As the administrator of the database, for what nobody can do through the API. */
+export async function administer(statement: string): Promise<void> {
+  await compose('exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'saas', '-qc', statement);
+  // Otherwise the servers would go on with what they remember, for up to a minute.
+  await compose('exec', '-T', 'redis-cache', 'redis-cli', 'flushall');
+}
+
 /** Everything the product consists of, as it runs in production, with data that lives in memory. */
 export async function startStack({ dev = false } = {}): Promise<() => Promise<void>> {
   await compose(
@@ -96,6 +103,8 @@ export async function startStack({ dev = false } = {}): Promise<() => Promise<vo
     ],
   );
   await Promise.all([compose('run', '--rm', 'migrate'), compose('run', '--rm', 'storage-setup')]);
+  // An earlier run may have used up what one address is allowed, such as emails per hour.
+  await compose('exec', '-T', 'redis-cache', 'redis-cli', 'flushall');
   // The real AI service, with fixed rules in place of the model.
   await compose('up', '-d', '--build', '--wait', 'ai', 'ai-worker', 'ai-demo');
 

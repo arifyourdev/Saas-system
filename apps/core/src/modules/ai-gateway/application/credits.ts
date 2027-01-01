@@ -12,7 +12,7 @@ const maxOpen = 3;
 
 /** What a request cost so far. For one that still waits for a decision, that is what it used until then. */
 export const spent = sql<number>`coalesce(
-  used_credits, least(reserved_credits, ceil(cost_micros / ${sql.lit(microsPerCredit)}::numeric)))`;
+  used_credits, least(reserved_credits, ceil(cost_micros / ${microsPerCredit}::numeric)))`;
 
 /** What was used this month, to show it. What is only set aside is left out, because most of it comes back. */
 export async function readSpent(

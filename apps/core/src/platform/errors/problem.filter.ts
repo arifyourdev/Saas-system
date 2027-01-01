@@ -13,9 +13,11 @@ export class ProblemFilter implements ExceptionFilter {
     const request = host.switchToHttp().getRequest<FastifyRequest>();
     const reply = host.switchToHttp().getResponse<FastifyReply>();
     const problem = toProblem(error, request.id);
-    if (problem.status >= 500) this.logger.error({ err: error }, 'request failed');
+    // A refusal with a time to come back was meant, and there can be hundreds of them a second.
+    const refused = error instanceof AppError && error.retryAfterSeconds !== undefined;
+    if (problem.status >= 500 && !refused) this.logger.error({ err: error }, 'request failed');
     if (problem.status === 401) void reply.header('www-authenticate', 'Bearer');
-    if (error instanceof AppError && error.retryAfterSeconds !== undefined) {
+    if (refused) {
       void reply.header('retry-after', String(error.retryAfterSeconds));
     }
     void reply.status(problem.status).type('application/problem+json').send(problem);

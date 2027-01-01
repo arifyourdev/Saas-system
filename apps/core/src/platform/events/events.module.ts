@@ -13,6 +13,7 @@ import { LiveFeed } from './live-feed.js';
 import { OutboxRelay } from './outbox-relay.js';
 
 const MAINTENANCE_TASKS = Symbol('MAINTENANCE_TASKS');
+const UPKEEP_DB = Symbol('UPKEEP_DB');
 
 export interface WorkerParts {
   /** Modules that provide the classes below. */
@@ -40,6 +41,13 @@ export class EventsModule {
           useFactory: (logger: Logger) => new SystemDb({ url: config.DATABASE_URL_SYSTEM, size: 5, logger }),
         },
         {
+          // Upkeep may be silent for longer: deleting a large organization is one statement of up to half an hour.
+          provide: UPKEEP_DB,
+          inject: [LOGGER],
+          useFactory: (logger: Logger) =>
+            new SystemDb({ url: config.DATABASE_URL_SYSTEM, size: 1, logger, answerWithin: 31 * 60_000 }),
+        },
+        {
           provide: EventQueues,
           inject: [EVENT_CONSUMERS, LOGGER],
           useFactory: (list: AnyConsumer[], logger: Logger) =>
@@ -65,7 +73,7 @@ export class EventsModule {
         },
         {
           provide: Maintenance,
-          inject: [SystemDb, OutboxRelay, LOGGER, MAINTENANCE_TASKS],
+          inject: [UPKEEP_DB, OutboxRelay, LOGGER, MAINTENANCE_TASKS],
           useFactory: (db: SystemDb, relay: OutboxRelay, logger: Logger, extra: MaintenanceTask[]) =>
             new Maintenance(db, relay, connectBlockingRedis(config.REDIS_QUEUE_URL, logger), logger, {
               hasAssistant: config.AI_URL !== undefined,

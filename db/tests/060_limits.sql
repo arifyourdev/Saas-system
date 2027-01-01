@@ -9,9 +9,9 @@ SELECT test.ok(test.max_of('a', 'seats') = 10, 'an override replaces the limit o
 SELECT test.ok(test.max_of('a', 'projects') IS NULL, 'no maximum means unlimited');
 SELECT test.ok(bool_and(plan_key = 'free'), 'another organization''s plan and overrides stay hidden') FROM app.effective_limits(test.id('b', 'org'));
 UPDATE core.subscriptions SET status = 'past_due';
-SELECT test.ok(test.max_of('a', 'api_requests_per_minute') = 600, 'a late payment does not cut anyone off');
+SELECT test.ok(test.max_of('a', 'api_requests_per_minute') = 3000, 'a late payment does not cut anyone off');
 UPDATE core.subscriptions SET status = 'unpaid';
-SELECT test.ok(test.max_of('a', 'api_requests_per_minute') = 120, 'an unpaid subscription falls back to Free');
+SELECT test.ok(test.max_of('a', 'api_requests_per_minute') = 600, 'an unpaid subscription falls back to Free');
 ROLLBACK;
 
 BEGIN;

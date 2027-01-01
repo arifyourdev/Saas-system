@@ -1,22 +1,44 @@
 'use client';
 
 import type { TaskDetail, UpdateTask } from '@saas/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { ifVersion, ok } from '@/api/client';
+import { ifVersion, ok, type Api } from '@/api/client';
+import { keys as allKeys } from '@/api/keys';
 import { describeError } from '@/api/problem';
+import { today } from '@/lib/format';
 import { useApi, useServices } from '@/services';
 import { useOrg } from '../org/org-context';
 import { useTaskCache } from './cache';
+import { toTaskQuery, type TaskFilters } from './filters';
 
-export function useTask(taskId: string) {
-  const api = useApi();
-  const { orgId, keys } = useOrg();
-  return useQuery({
-    queryKey: keys.task(taskId).detail,
+export const taskQuery = (api: Api, orgId: string, taskId: string) =>
+  queryOptions({
+    queryKey: allKeys.org(orgId).task(taskId).detail,
     queryFn: () => ok(api.GET('/v1/orgs/{orgId}/tasks/{taskId}', { params: { path: { orgId, taskId } } })),
   });
+
+export function useTask(taskId: string) {
+  const { orgId } = useOrg();
+  return useQuery(taskQuery(useApi(), orgId, taskId));
 }
+
+/** What a list of tasks is called in the cache, and how its pages are read. */
+export function taskPages(orgId: string, filters: TaskFilters, limit = 50) {
+  const query = toTaskQuery(filters, today());
+  return {
+    key: [...allKeys.org(orgId).tasks, query, limit],
+    read: (api: Api, cursor: string | undefined) =>
+      ok(
+        api.GET('/v1/orgs/{orgId}/tasks', {
+          params: { path: { orgId }, query: { ...query, cursor, limit } },
+        }),
+      ),
+  };
+}
+
+/** What has a date and waits for the person who asks. */
+export const myTaskPages = (orgId: string) => taskPages(orgId, { assignee: 'me', sort: 'due' }, 20);
 
 interface Edit {
   change: UpdateTask;
