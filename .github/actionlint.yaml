@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      # Both are newer than actionlint 1.7.12: GitHub has them since September and July 2026.
+      - unexpected key "cache-mode"
+      - reusable workflow call "\$/

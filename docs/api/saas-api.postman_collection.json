@@ -1,0 +1,5174 @@
+{
+  "info": {
+    "_postman_id": "5b0f6d1e-8a43-4c57-9d0e-2f7c1a6b9e34",
+    "name": "SaaS API",
+    "description": "All 115 endpoints of the API.\n\n## Start here\n1. In **Sign-in**, send **Sign up**, **(local) Get the sign-up token** and **Finish signing up**, in this order. Next time, **Sign in** is enough.\n2. In **Organization**, send **Create an organization**.\n3. In **Roles**, send **List roles**.\n4. In **Projects**, send **Create a project**. Everything else can follow in any order.\n\nThe access token, ids and versions in each answer are saved as collection variables, and later requests use them. To work with another project or task, change its id on the **Variables** tab.\n\n## Good to know\n- Requests marked **(local)** are not part of the API. They read the local mail catcher or send a file to the storage.\n- Access tokens are short-lived. On a 401, send **Get a new access token**.\n- Send requests one at a time. Running the whole collection also runs every delete.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// With two-step sign-in set up from here, works out the current code, so no authenticator app is needed.",
+          "const secret = pm.collectionVariables.get('totpSecret');",
+          "if (secret) {",
+          "  const CryptoJS = require('crypto-js');",
+          "  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');",
+          "  const key = bits.match(/.{8}/g).map((byte) => parseInt(byte, 2).toString(16).padStart(2, '0')).join('');",
+          "  const step = Math.floor(Date.now() / 30000).toString(16).padStart(16, '0');",
+          "  const digest = CryptoJS.HmacSHA1(CryptoJS.enc.Hex.parse(step), CryptoJS.enc.Hex.parse(key)).toString();",
+          "  const offset = parseInt(digest.slice(-1), 16) * 2;",
+          "  const code = (parseInt(digest.slice(offset, offset + 8), 16) & 0x7fffffff) % 1000000;",
+          "  pm.variables.set('totpCode', String(code).padStart(6, '0'));",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Succeeded', () => {",
+          "  let problem = pm.response.status;",
+          "  try {",
+          "    const { title, detail, errors } = pm.response.json();",
+          "    problem = [title, detail, errors && JSON.stringify(errors)].filter(Boolean).join(' | ');",
+          "  } catch {}",
+          "  pm.expect(pm.response.code, problem).to.be.below(400);",
+          "});",
+          "",
+          "// Every way of signing in answers with an access token. Keep it, and the user it belongs to.",
+          "let token;",
+          "try {",
+          "  token = pm.response.json().accessToken;",
+          "} catch {}",
+          "if (token) {",
+          "  const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+          "  pm.collectionVariables.set('accessToken', token);",
+          "  pm.collectionVariables.set('userId', claims.sub);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string",
+      "description": "The API"
+    },
+    {
+      "key": "webUrl",
+      "value": "http://localhost:3100",
+      "type": "string",
+      "description": "Must be listed in CORS_ORIGINS"
+    },
+    {
+      "key": "mailUrl",
+      "value": "http://localhost:8025",
+      "type": "string",
+      "description": "The local mail catcher"
+    },
+    {
+      "key": "email",
+      "value": "you@example.test",
+      "type": "string",
+      "description": "The account to sign up or sign in with"
+    },
+    {
+      "key": "password",
+      "value": "postman-Local-Only-2026",
+      "type": "string",
+      "description": "At least 12 characters, for local use only"
+    },
+    {
+      "key": "newPassword",
+      "value": "postman-Changed-Local-2026",
+      "type": "string",
+      "description": "Used when changing or resetting the password"
+    },
+    {
+      "key": "displayName",
+      "value": "Postman User",
+      "type": "string"
+    },
+    {
+      "key": "inviteEmail",
+      "value": "colleague@example.test",
+      "type": "string",
+      "description": "Who to invite"
+    },
+    {
+      "key": "provider",
+      "value": "google",
+      "type": "string",
+      "description": "google or github"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "registerToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitationToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "totpSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthState",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orgId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orgVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "roleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "roleVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "projectRoleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "teamId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "teamVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "projectVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "milestoneId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "milestoneVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "statusId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "moveToStatusId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "statusIds",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "taskId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "taskVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "blockerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "labelId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "commentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "commentVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "attachmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "uploadUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "uploadFields",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "notificationId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Sign-in",
+      "description": "Create an account: send the first three requests in order. After that, **Sign in** is enough.",
+      "item": [
+        {
+          "name": "Sign up",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Email a link to finish registering. The answer is the same for a registered address.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | at most 320 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "(local) Get the sign-up token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = /#token=([\\w-]{43})/.exec(pm.response.text())?.[1];",
+                  "pm.test('The email holds a link', () => pm.expect(token).to.be.a('string'));",
+                  "if (token) pm.collectionVariables.set('registerToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/view/latest.txt?query=to:{{email}} subject:\"Finish creating your account\"",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "view",
+                "latest.txt"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{email}} subject:\"Finish creating your account\""
+                }
+              ]
+            },
+            "description": "Not part of the API. Reads the newest matching email from the local mail catcher and saves its token as `registerToken`. The worker sends emails within a second or two, so send this again if it finds nothing."
+          },
+          "response": []
+        },
+        {
+          "name": "Finish signing up",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{registerToken}}\",\n  \"displayName\": \"{{displayName}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/register/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "register",
+                "complete"
+              ]
+            },
+            "description": "Set a name and password with the emailed token, and sign in.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `token` | string | yes | at least 43 characters, at most 43 characters |\n| `displayName` | string | yes | at least 1 characters, at most 100 characters |\n| `password` | string | yes | at least 12 characters, at most 128 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "Sign in",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Sign in with a password. With two-step sign-in on, continue at login/mfa.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | at most 320 characters |\n| `password` | string | yes | at least 1 characters, at most 128 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "Finish two-step sign-in",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{totpCode}}\",\n  \"trustDevice\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/login/mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "login",
+                "mfa"
+              ]
+            },
+            "description": "Finish signing in with an authenticator or recovery code.\n\nThe code is worked out from `totpSecret`. Each code works once, so wait up to 30 seconds after using one.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `code` | string | yes | at least 6 characters, at most 20 characters |\n| `trustDevice` | boolean |  | default `false` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Get a new access token",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Get a new access token using the refresh cookie.\n\nUses the refresh cookie, which Postman keeps from the last sign-in. Send this when requests start to answer 401."
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot password",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/password/forgot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "password",
+                "forgot"
+              ]
+            },
+            "description": "Email a link to choose a new password. The answer is the same for an unknown address.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | at most 320 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "(local) Get the password reset token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = /#token=([\\w-]{43})/.exec(pm.response.text())?.[1];",
+                  "pm.test('The email holds a link', () => pm.expect(token).to.be.a('string'));",
+                  "if (token) pm.collectionVariables.set('resetToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/view/latest.txt?query=to:{{email}} subject:\"Reset your password\"",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "view",
+                "latest.txt"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{email}} subject:\"Reset your password\""
+                }
+              ]
+            },
+            "description": "Not part of the API. Reads the newest matching email from the local mail catcher and saves its token as `resetToken`. The worker sends emails within a second or two, so send this again if it finds nothing."
+          },
+          "response": []
+        },
+        {
+          "name": "Reset password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('password', pm.collectionVariables.get('newPassword'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/password/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "password",
+                "reset"
+              ]
+            },
+            "description": "Choose a new password with the emailed token. Ends every session.\n\nSets `newPassword`, then saves it as `password`. Sign in again afterwards.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `token` | string | yes | at least 43 characters, at most 43 characters |\n| `password` | string | yes | at least 12 characters, at most 128 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "Start Google or GitHub sign-in",
+          "event": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/oauth/{{provider}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "oauth",
+                "{{provider}}"
+              ]
+            },
+            "description": "Start signing in with Google or GitHub. Answers with a redirect to the provider.\n\nWorks only when the client id and secret of the provider are set in `.env`. Postman does not follow the redirect; to really sign in, open the address in a browser.\n\n`provider` is `google` or `github`."
+          },
+          "response": []
+        },
+        {
+          "name": "Google or GitHub callback",
+          "event": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/oauth/{{provider}}/callback?code={{oauthCode}}&state={{oauthState}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "oauth",
+                "{{provider}}",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "{{oauthCode}}"
+                },
+                {
+                  "key": "state",
+                  "value": "{{oauthState}}"
+                }
+              ]
+            },
+            "description": "Where the provider sends the browser back. Answers with a redirect to the web app.\n\nWorks only when the client id and secret of the provider are set in `.env`. Postman does not follow the redirect; to really sign in, open the address in a browser.\n\n`provider` is `google` or `github`."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('accessToken', '');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{webUrl}}",
+                "description": "Sign-in requests are refused unless they come from the web app"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "End this session."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "My account",
+      "item": [
+        {
+          "name": "Read my profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('userId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me"
+              ]
+            },
+            "description": "Your profile and how you sign in."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm it is you",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/reauthenticate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "reauthenticate"
+              ]
+            },
+            "description": "Confirm it is you. Sensitive changes need this within the last 10 minutes.\n\nWith two-step sign-in on, send `{ \"code\": \"{{totpCode}}\" }` instead of the password."
+          },
+          "response": []
+        },
+        {
+          "name": "Change password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('password', pm.collectionVariables.get('newPassword'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "password"
+              ]
+            },
+            "description": "Set or change your password. Ends your other sessions.\n\nSets `newPassword`, then saves it as `password`. Needs a sign-in, or **Confirm it is you**, within the last 10 minutes.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `password` | string | yes | at least 12 characters, at most 128 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "List my sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const other = body.data.find((session) => !session.current);",
+                  "  if (other) pm.collectionVariables.set('sessionId', other.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "sessions"
+              ]
+            },
+            "description": "Where you are signed in."
+          },
+          "response": []
+        },
+        {
+          "name": "Read my sign-in history",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/login-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "login-history"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "Your sign-ins and failed attempts, newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Set up two-step sign-in",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('totpSecret', body.secret);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/mfa/totp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "mfa",
+                "totp"
+              ]
+            },
+            "description": "Start two-step sign-in: get a secret for an authenticator app.\n\nSaves the secret as `totpSecret`. Needs a sign-in, or **Confirm it is you**, within the last 10 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "Turn two-step sign-in on",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/mfa/totp/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "mfa",
+                "totp",
+                "confirm"
+              ]
+            },
+            "description": "Turn two-step sign-in on. Shows the recovery codes once.\n\nThe code is worked out from `totpSecret`. Each code works once, so wait up to 30 seconds after using one. Keep the recovery codes: they are shown once.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `code` | string | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Replace recovery codes",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/mfa/recovery-codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "mfa",
+                "recovery-codes"
+              ]
+            },
+            "description": "Replace your recovery codes.\n\nNeeds a sign-in, or **Confirm it is you**, within the last 10 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "Turn two-step sign-in off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('totpSecret', '');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/mfa/totp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "mfa",
+                "totp"
+              ]
+            },
+            "description": "Turn two-step sign-in off.\n\nNeeds a sign-in, or **Confirm it is you**, within the last 10 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "Add Google or GitHub sign-in",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/identities/{{provider}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "identities",
+                "{{provider}}"
+              ]
+            },
+            "description": "Get the address to open to add Google or GitHub sign-in.\n\nNeeds a sign-in, or **Confirm it is you**, within the last 10 minutes. Works only when the provider is set up in `.env`.\n\n`provider` is `google` or `github`."
+          },
+          "response": []
+        },
+        {
+          "name": "Remove Google or GitHub sign-in",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/identities/{{provider}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "identities",
+                "{{provider}}"
+              ]
+            },
+            "description": "Remove Google or GitHub sign-in.\n\nNeeds a sign-in, or **Confirm it is you**, within the last 10 minutes.\n\n`provider` is `google` or `github`."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign out one session",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "Sign out one session.\n\n**List my sessions** saves the id of a session other than this one."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign out all other sessions",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "sessions"
+              ]
+            },
+            "description": "Sign out every session except this one."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Organization",
+      "item": [
+        {
+          "name": "List plans",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "plans"
+              ]
+            },
+            "description": "List the plans on offer and their limits."
+          },
+          "response": []
+        },
+        {
+          "name": "List my organizations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('orgId')) {",
+                  "    pm.collectionVariables.set('orgId', first.id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "Organizations you can open, by name."
+          },
+          "response": []
+        },
+        {
+          "name": "Create an organization",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgId', body.id);",
+                  "  pm.collectionVariables.set('orgVersion', body.version);",
+                  "  // These belong to the previous one.",
+                  "  for (const name of ['memberId', 'roleId', 'memberRoleId', 'projectRoleId', 'invitationId', 'teamId', 'projectId', 'labelId', 'notificationId', 'milestoneId', 'taskId', 'blockerId', 'statusId', 'moveToStatusId', 'statusIds', 'commentId', 'attachmentId']) pm.collectionVariables.set(name, '');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs"
+              ]
+            },
+            "description": "Create an organization and become its owner.\n\n`slug` is optional.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 100 characters |\n| `slug` | string |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read the organization",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}"
+              ]
+            },
+            "description": "Read the organization and its settings."
+          },
+          "response": []
+        },
+        {
+          "name": "Change name and preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{orgVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Studio\",\n  \"preferences\": {\n    \"timezone\": \"Europe/London\",\n    \"weekStartsOn\": \"monday\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}"
+              ]
+            },
+            "description": "Change name and preferences. The version goes in `If-Match`.\n\n`orgVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string |  | at least 1 characters, at most 100 characters |\n| `preferences` | object |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Change security settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{orgVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requireMfa\": false,\n  \"individualAnalyticsEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/security",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "security"
+              ]
+            },
+            "description": "Change security settings. The version goes in `If-Match`.\n\n`orgVersion` is saved whenever you read or change it. After a 412, read it again first.\n\nWith `requireMfa` on, everyone without two-step sign-in is locked out until they set it up.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `requireMfa` | boolean |  |  |\n| `individualAnalyticsEnabled` | boolean |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Turn AI on or off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{orgVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/ai",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "ai"
+              ]
+            },
+            "description": "Turn AI features on or off. The version goes in `If-Match`.\n\n`orgVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `enabled` | boolean | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read limits and usage",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/usage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "usage"
+              ]
+            },
+            "description": "The limits of this organization and how much of them is used."
+          },
+          "response": []
+        },
+        {
+          "name": "Read the audit log",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/audit-log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "audit-log"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "action",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "actorUserId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "targetType",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "targetId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (date-time)"
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (date-time)"
+                }
+              ]
+            },
+            "description": "Who changed members, roles, settings and projects, the newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Close the organization",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}"
+              ]
+            },
+            "description": "Close the organization. Its data is deleted for good after 30 days.\n\nNeeds a sign-in, or **Confirm it is you**, within the last 10 minutes."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Members",
+      "description": "`memberId` is a member other than you. **List members** picks one, once someone has joined.",
+      "item": [
+        {
+          "name": "Read my role and permissions",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "me"
+              ]
+            },
+            "description": "Your role and permissions, for deciding what to show. The server checks again."
+          },
+          "response": []
+        },
+        {
+          "name": "List members",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const other = body.data.find((member) => member.userId !== pm.collectionVariables.get('userId'));",
+                  "  if (other) {",
+                  "    pm.collectionVariables.set('memberId', other.userId);",
+                  "    pm.collectionVariables.set('memberVersion', other.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "members"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "disabled": true,
+                  "description": "`active`, `suspended`, `removed`, default active"
+                },
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "sort",
+                  "value": "name",
+                  "disabled": true,
+                  "description": "`name`, `-joinedAt`, default name"
+                }
+              ]
+            },
+            "description": "List members. Filter by status, role or text."
+          },
+          "response": []
+        },
+        {
+          "name": "Read one member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('memberVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/members/{{memberId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "members",
+                "{{memberId}}"
+              ]
+            },
+            "description": "Read one member."
+          },
+          "response": []
+        },
+        {
+          "name": "Change a member's role",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{memberVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roleId\": \"{{memberRoleId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/members/{{memberId}}/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "members",
+                "{{memberId}}",
+                "role"
+              ]
+            },
+            "description": "Change a member's role. The membership's version goes in `If-Match`.\n\n`memberVersion` is saved whenever you read or change it. After a 412, read it again first.\n\nNeeds `memberRoleId` from **List roles**.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `roleId` | string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Suspend or restore a member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('memberVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{memberVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/members/{{memberId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "members",
+                "{{memberId}}"
+              ]
+            },
+            "description": "Suspend or restore a member. The version goes in `If-Match`.\n\n`memberVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `status` | `active`, `suspended` | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Remove a member",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/members/{{memberId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "members",
+                "{{memberId}}"
+              ]
+            },
+            "description": "Remove a member. Their work stays, their access ends."
+          },
+          "response": []
+        },
+        {
+          "name": "Leave the organization",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "me"
+              ]
+            },
+            "description": "Leave the organization.\n\nThe last owner cannot leave."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Roles",
+      "description": "**List roles** saves `memberRoleId` and `projectRoleId`, which invitations and projects need.",
+      "item": [
+        {
+          "name": "List roles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const find = (scope, name) => body.data.find((role) => role.builtIn && role.scope === scope && role.name === name)?.id ?? '';",
+                  "  pm.collectionVariables.set('memberRoleId', find('org', 'Member'));",
+                  "  pm.collectionVariables.set('projectRoleId', find('project', 'Developer'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "roles"
+              ]
+            },
+            "description": "List built-in and custom roles."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a custom role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('roleId', body.id);",
+                  "  pm.collectionVariables.set('roleVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"org\",\n  \"name\": \"Auditor\",\n  \"description\": \"Reads the audit log\",\n  \"permissions\": [\n    \"org.read\",\n    \"audit.read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "roles"
+              ]
+            },
+            "description": "Create a custom role from permissions you hold.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `scope` | `org`, `project` | yes |  |\n| `name` | string | yes | at least 1 characters, at most 60 characters |\n| `description` | string |  | at most 500 characters, default `\"\"` |\n| `permissions` | list of permissions | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Change a custom role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('roleVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{roleVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Reads the audit log and reports\",\n  \"permissions\": [\n    \"org.read\",\n    \"audit.read\",\n    \"analytics.read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/roles/{{roleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "roles",
+                "{{roleId}}"
+              ]
+            },
+            "description": "Change a custom role. Its version goes in `If-Match`.\n\n`roleVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string |  | at least 1 characters, at most 60 characters |\n| `description` | string |  | at most 500 characters |\n| `permissions` | list of permissions |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a custom role",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/roles/{{roleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "roles",
+                "{{roleId}}"
+              ]
+            },
+            "description": "Delete a custom role that nobody holds."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Invitations",
+      "description": "To accept one yourself: invite `inviteEmail`, get the token, set `email` to that address, sign up with it, then accept.",
+      "item": [
+        {
+          "name": "List invitations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('invitationId')) {",
+                  "    pm.collectionVariables.set('invitationId', first.id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/invitations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "status",
+                  "value": "open",
+                  "disabled": true,
+                  "description": "`open`, `expired`, `accepted`, `revoked`, default open"
+                }
+              ]
+            },
+            "description": "List invitations, newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Invite someone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('invitationId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{inviteEmail}}\",\n  \"roleId\": \"{{memberRoleId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/invitations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "invitations"
+              ]
+            },
+            "description": "Invite someone by email, with a role whose permissions you hold.\n\nNeeds `memberRoleId` from **List roles**.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | at most 320 characters |\n| `roleId` | string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Send an invitation again",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/invitations/{{invitationId}}/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "invitations",
+                "{{invitationId}}",
+                "resend"
+              ]
+            },
+            "description": "Send it again and extend it by 7 days."
+          },
+          "response": []
+        },
+        {
+          "name": "(local) Get the invitation token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = /#token=([\\w-]{43})/.exec(pm.response.text())?.[1];",
+                  "pm.test('The email holds a link', () => pm.expect(token).to.be.a('string'));",
+                  "if (token) pm.collectionVariables.set('invitationToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/view/latest.txt?query=to:{{inviteEmail}} subject:\"Invitation to join\"",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "view",
+                "latest.txt"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{inviteEmail}} subject:\"Invitation to join\""
+                }
+              ]
+            },
+            "description": "Not part of the API. Reads the newest matching email from the local mail catcher and saves its token as `invitationToken`. The worker sends emails within a second or two, so send this again if it finds nothing."
+          },
+          "response": []
+        },
+        {
+          "name": "See what an invitation is for",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/invitations/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invitations",
+                "preview"
+              ]
+            },
+            "description": "See what a link from an email is for.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `token` | string | yes | at least 43 characters, at most 43 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "Accept an invitation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('orgId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/invitations/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invitations",
+                "accept"
+              ]
+            },
+            "description": "Join the organization. You must be signed in with the invited address.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `token` | string | yes | at least 43 characters, at most 43 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "Revoke an invitation",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/invitations/{{invitationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "invitations",
+                "{{invitationId}}"
+              ]
+            },
+            "description": "Revoke an invitation. Its link stops working."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Teams",
+      "item": [
+        {
+          "name": "List teams",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('teamId')) {",
+                  "    pm.collectionVariables.set('teamId', first.id);",
+                  "    pm.collectionVariables.set('teamVersion', first.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                }
+              ]
+            },
+            "description": "List teams by name. Filter by text or member."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a team",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('teamId', body.id);",
+                  "  pm.collectionVariables.set('teamVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Design\",\n  \"description\": \"Product and brand design\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams"
+              ]
+            },
+            "description": "Create a team.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 80 characters |\n| `description` | string |  | at most 500 characters, default `\"\"` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read one team",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('teamVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}"
+              ]
+            },
+            "description": "Read one team."
+          },
+          "response": []
+        },
+        {
+          "name": "Change a team",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('teamVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{teamVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Product design\",\n  \"description\": \"Design for the product\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}"
+              ]
+            },
+            "description": "Change name or description. The version goes in `If-Match`.\n\n`teamVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string |  | at least 1 characters, at most 80 characters |\n| `description` | string |  | at most 500 characters |"
+          },
+          "response": []
+        },
+        {
+          "name": "List team members",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}",
+                "members"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List the members of a team by name."
+          },
+          "response": []
+        },
+        {
+          "name": "Add someone to a team",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isLead\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}/members/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}",
+                "members",
+                "{{userId}}"
+              ]
+            },
+            "description": "Add a member, or change whether they lead.\n\nAdds you. Use `{{memberId}}` in the address for someone else.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `isLead` | boolean |  | default `false` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Take someone out of a team",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}/members/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}",
+                "members",
+                "{{userId}}"
+              ]
+            },
+            "description": "Take someone out of a team."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a team",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/teams/{{teamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "teams",
+                "{{teamId}}"
+              ]
+            },
+            "description": "Delete a team, and the project access it gave."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Projects",
+      "item": [
+        {
+          "name": "List projects",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('projectId')) {",
+                  "    pm.collectionVariables.set('projectId', first.id);",
+                  "    pm.collectionVariables.set('projectVersion', first.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": "`planned`, `active`, `paused`, `completed`, `cancelled`"
+                },
+                {
+                  "key": "archived",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "mine",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "sort",
+                  "value": "name",
+                  "disabled": true,
+                  "description": "`name`, `-createdAt`, default name"
+                }
+              ]
+            },
+            "description": "List the projects you can see."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('projectId', body.id);",
+                  "  pm.collectionVariables.set('projectVersion', body.version);",
+                  "  // These belong to the previous one.",
+                  "  for (const name of ['milestoneId', 'taskId', 'blockerId', 'statusId', 'moveToStatusId', 'statusIds', 'commentId', 'attachmentId']) pm.collectionVariables.set(name, '');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Website relaunch\",\n  \"key\": \"WEB\",\n  \"description\": \"New marketing site\",\n  \"visibility\": \"org\",\n  \"status\": \"active\",\n  \"startDate\": \"2027-01-04\",\n  \"dueDate\": \"2027-03-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects"
+              ]
+            },
+            "description": "Create a project and manage it.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 120 characters |\n| `key` | string |  |  |\n| `description` | string |  | at most 20000 characters, default `\"\"` |\n| `visibility` | `org`, `private` |  | default `\"org\"` |\n| `status` | `planned`, `active`, `paused`, `completed`, `cancelled` |  | default `\"active\"` |\n| `startDate` | string or null (date) |  |  |\n| `dueDate` | string or null (date) |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read one project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('projectVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Read one project, with your permissions in it."
+          },
+          "response": []
+        },
+        {
+          "name": "Change, archive or restore a project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('projectVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{projectVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Website relaunch 2027\",\n  \"leadUserId\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Change, archive or restore a project. The version goes in `If-Match`.\n\n`projectVersion` is saved whenever you read or change it. After a 412, read it again first.\n\nSend only what changes. `\"archived\": true` archives it and `false` restores it.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string |  | at least 1 characters, at most 120 characters |\n| `description` | string |  | at most 20000 characters |\n| `visibility` | `org`, `private` |  |  |\n| `status` | `planned`, `active`, `paused`, `completed`, `cancelled` |  |  |\n| `leadUserId` | string or null (uuid) |  |  |\n| `startDate` | string or null (date) |  |  |\n| `dueDate` | string or null (date) |  |  |\n| `archived` | boolean |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "List project members",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "members"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List who has a role of their own, by name."
+          },
+          "response": []
+        },
+        {
+          "name": "Add someone or change their role",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roleId\": \"{{projectRoleId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/members/{{memberId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "members",
+                "{{memberId}}"
+              ]
+            },
+            "description": "Add someone, or change their role.\n\nNeeds `projectRoleId` from **List roles** and `memberId` from **List members**.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `roleId` | string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Take someone out of a project",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/members/{{memberId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "members",
+                "{{memberId}}"
+              ]
+            },
+            "description": "Take someone out, or leave."
+          },
+          "response": []
+        },
+        {
+          "name": "List project teams",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/teams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "teams"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List the teams that have a role, by name."
+          },
+          "response": []
+        },
+        {
+          "name": "Give a team a role",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roleId\": \"{{projectRoleId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/teams/{{teamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "teams",
+                "{{teamId}}"
+              ]
+            },
+            "description": "Give a whole team a role.\n\nNeeds `projectRoleId` from **List roles**.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `roleId` | string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Take away the role of a team",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/teams/{{teamId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "teams",
+                "{{teamId}}"
+              ]
+            },
+            "description": "Take away the role of a team."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a project",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Delete a project with everything in it."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Milestones",
+      "item": [
+        {
+          "name": "List milestones",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('milestoneId')) {",
+                  "    pm.collectionVariables.set('milestoneId', first.id);",
+                  "    pm.collectionVariables.set('milestoneVersion', first.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/milestones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "milestones"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List milestones, the next one due first."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a milestone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('milestoneId', body.id);",
+                  "  pm.collectionVariables.set('milestoneVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Beta\",\n  \"description\": \"First version for customers\",\n  \"dueDate\": \"2027-02-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/milestones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "milestones"
+              ]
+            },
+            "description": "Create a milestone.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 120 characters |\n| `description` | string |  | at most 5000 characters, default `\"\"` |\n| `dueDate` | string or null (date) |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Change, complete or reopen a milestone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('milestoneVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{milestoneVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"completed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/milestones/{{milestoneId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "milestones",
+                "{{milestoneId}}"
+              ]
+            },
+            "description": "Change, complete or reopen a milestone. The version goes in `If-Match`.\n\n`milestoneVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string |  | at least 1 characters, at most 120 characters |\n| `description` | string |  | at most 5000 characters |\n| `dueDate` | string or null (date) |  |  |\n| `completed` | boolean |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a milestone",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/milestones/{{milestoneId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "milestones",
+                "{{milestoneId}}"
+              ]
+            },
+            "description": "Delete a milestone. Its tasks stay."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Board and statuses",
+      "description": "**List statuses** saves `statusIds`, and as `moveToStatusId` a status to move tasks to.",
+      "item": [
+        {
+          "name": "Read the board",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/board",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "board"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "disabled": true,
+                  "description": "integer, default 50"
+                }
+              ]
+            },
+            "description": "Read the board: each column with its first tasks."
+          },
+          "response": []
+        },
+        {
+          "name": "List statuses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const target = body.data.find((status) => status.category === 'in_progress') ?? body.data[0];",
+                  "  pm.collectionVariables.set('statusIds', JSON.stringify(body.data.map((status) => status.id)));",
+                  "  pm.collectionVariables.set('moveToStatusId', target.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/statuses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "statuses"
+              ]
+            },
+            "description": "List the statuses in board order."
+          },
+          "response": []
+        },
+        {
+          "name": "Add a status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('statusId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Waiting for customer\",\n  \"category\": \"in_progress\",\n  \"wipLimit\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/statuses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "statuses"
+              ]
+            },
+            "description": "Add a status at the end.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 40 characters |\n| `category` | `backlog`, `todo`, `in_progress`, `done`, `cancelled` | yes |  |\n| `wipLimit` | integer or null |  | default `null` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Replace a status",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Waiting for reply\",\n  \"category\": \"in_progress\",\n  \"wipLimit\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/statuses/{{statusId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "statuses",
+                "{{statusId}}"
+              ]
+            },
+            "description": "Replace name, category and limit.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 40 characters |\n| `category` | `backlog`, `todo`, `in_progress`, `done`, `cancelled` | yes |  |\n| `wipLimit` | integer or null |  | default `null` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Reorder statuses",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusIds\": {{statusIds}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/status-order",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "status-order"
+              ]
+            },
+            "description": "Put the statuses in another order.\n\nSend every status of the project, in the new order. Send **List statuses** first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `statusIds` | list of string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a status",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/statuses/{{statusId}}?moveTo={{moveToStatusId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "statuses",
+                "{{statusId}}"
+              ],
+              "query": [
+                {
+                  "key": "moveTo",
+                  "value": "{{moveToStatusId}}",
+                  "description": "string (uuid)"
+                }
+              ]
+            },
+            "description": "Delete a status and move its tasks to another."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "description": "Creating a second task saves the first one as `blockerId`, for the requests about dependencies.",
+      "item": [
+        {
+          "name": "Find tasks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('taskId')) {",
+                  "    pm.collectionVariables.set('taskId', first.id);",
+                  "    pm.collectionVariables.set('taskVersion', first.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "projectId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "statusId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true,
+                  "description": "`backlog`, `todo`, `in_progress`, `done`, `cancelled`"
+                },
+                {
+                  "key": "closed",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "assignee",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid) or `me`, `none`"
+                },
+                {
+                  "key": "createdBy",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid) or `me`"
+                },
+                {
+                  "key": "priority",
+                  "value": "",
+                  "disabled": true,
+                  "description": "`none`, `low`, `medium`, `high`, `urgent`"
+                },
+                {
+                  "key": "labelId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid)"
+                },
+                {
+                  "key": "milestoneId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid) or `none`"
+                },
+                {
+                  "key": "parentId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (uuid) or `none`"
+                },
+                {
+                  "key": "dueFrom",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (date)"
+                },
+                {
+                  "key": "dueTo",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string (date)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "sort",
+                  "value": "-createdAt",
+                  "disabled": true,
+                  "description": "`-createdAt`, `-updatedAt`, `dueDate`, `-priority`, `board`, default -createdAt"
+                }
+              ]
+            },
+            "description": "Find tasks in all projects you can see."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a task or subtask",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('blockerId', pm.collectionVariables.get('taskId'));",
+                  "  pm.collectionVariables.set('taskId', body.id);",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Write the landing page\",\n  \"description\": \"Short, with one call to action\",\n  \"priority\": \"high\",\n  \"assigneeUserId\": \"{{userId}}\",\n  \"labelIds\": [],\n  \"estimate\": 3,\n  \"dueDate\": \"2027-02-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/projects/{{projectId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "projects",
+                "{{projectId}}",
+                "tasks"
+              ]
+            },
+            "description": "Create a task or subtask.\n\nOptional: `statusId` for a status other than the default, `parentId` for a subtask.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `title` | string | yes | at least 1 characters, at most 300 characters |\n| `description` | string |  | at most 50000 characters, default `\"\"` |\n| `statusId` | string (uuid) |  |  |\n| `parentId` | string or null (uuid) |  |  |\n| `priority` | `none`, `low`, `medium`, `high`, `urgent` |  | default `\"none\"` |\n| `assigneeUserId` | string or null (uuid) |  |  |\n| `milestoneId` | string or null (uuid) |  |  |\n| `labelIds` | list of string (uuid) |  | default `[]` |\n| `estimate` | number or null |  | default `null` |\n| `startDate` | string or null (date) |  |  |\n| `dueDate` | string or null (date) |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read one task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Read one task."
+          },
+          "response": []
+        },
+        {
+          "name": "Change a task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{taskVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Write and review the landing page\",\n  \"priority\": \"urgent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Change a task. The version goes in `If-Match`.\n\n`taskVersion` is saved whenever you read or change it. After a 412, read it again first.\n\nSend only what changes.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `title` | string |  | at least 1 characters, at most 300 characters |\n| `description` | string |  | at most 50000 characters |\n| `priority` | `none`, `low`, `medium`, `high`, `urgent` |  |  |\n| `assigneeUserId` | string or null (uuid) |  |  |\n| `milestoneId` | string or null (uuid) |  |  |\n| `estimate` | number or null |  |  |\n| `startDate` | string or null (date) |  |  |\n| `dueDate` | string or null (date) |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Move a task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusId\": \"{{moveToStatusId}}\",\n  \"beforeTaskId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/move",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "move"
+              ]
+            },
+            "description": "Change the status, or the position in a column.\n\nNeeds `moveToStatusId` from **List statuses**. `beforeTaskId` puts it in front of another task; `null` puts it last.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `statusId` | string (uuid) | yes |  |\n| `beforeTaskId` | string or null (uuid) |  |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read what happened to a task",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/activity",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "activity"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "What happened to a task, the newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Put a label on a task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/labels/{{labelId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "labels",
+                "{{labelId}}"
+              ]
+            },
+            "description": "Put a label on a task.\n\nNeeds a label from the **Labels** folder."
+          },
+          "response": []
+        },
+        {
+          "name": "Take a label off a task",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/labels/{{labelId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "labels",
+                "{{labelId}}"
+              ]
+            },
+            "description": "Take a label off a task."
+          },
+          "response": []
+        },
+        {
+          "name": "Add a dependency",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('taskVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/blockers/{{blockerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "blockers",
+                "{{blockerId}}"
+              ]
+            },
+            "description": "Say that another task must be finished first.\n\nNeeds a second task. Create two, and the first becomes `blockerId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Remove a dependency",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/blockers/{{blockerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "blockers",
+                "{{blockerId}}"
+              ]
+            },
+            "description": "Remove a dependency."
+          },
+          "response": []
+        },
+        {
+          "name": "Follow a task",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "watch"
+              ]
+            },
+            "description": "Follow a task yourself."
+          },
+          "response": []
+        },
+        {
+          "name": "Stop following a task",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "watch"
+              ]
+            },
+            "description": "Stop following a task."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a task",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Delete a task and its subtasks."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Labels",
+      "item": [
+        {
+          "name": "List labels",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('labelId')) {",
+                  "    pm.collectionVariables.set('labelId', first.id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/labels",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "labels"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List labels by name."
+          },
+          "response": []
+        },
+        {
+          "name": "Create a label",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('labelId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"bug\",\n  \"color\": \"#d73a4a\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/labels",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "labels"
+              ]
+            },
+            "description": "Create a label.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 50 characters |\n| `color` | string | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Replace a label",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"defect\",\n  \"color\": \"#b60205\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/labels/{{labelId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "labels",
+                "{{labelId}}"
+              ]
+            },
+            "description": "Replace name and color.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `name` | string | yes | at least 1 characters, at most 50 characters |\n| `color` | string | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a label",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/labels/{{labelId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "labels",
+                "{{labelId}}"
+              ]
+            },
+            "description": "Delete a label, also from every task."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Comments",
+      "item": [
+        {
+          "name": "List comments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('commentId')) {",
+                  "    pm.collectionVariables.set('commentId', first.id);",
+                  "    pm.collectionVariables.set('commentVersion', first.version);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "comments"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List comments, the oldest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Write a comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('commentId', body.id);",
+                  "  pm.collectionVariables.set('commentVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"The first draft is ready.\",\n  \"mentionedUserIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "comments"
+              ]
+            },
+            "description": "Write a comment.\n\nAdd user ids to `mentionedUserIds` to notify people.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `body` | string | yes | at least 1 characters, at most 20000 characters |\n| `mentionedUserIds` | list of string (uuid) |  | default `[]` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Edit a comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('commentVersion', body.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"{{commentVersion}}\"",
+                "description": "The version you edited, in double quotes"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"The second draft is ready.\",\n  \"mentionedUserIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/comments/{{commentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "comments",
+                "{{commentId}}"
+              ]
+            },
+            "description": "Edit your comment. The version goes in `If-Match`.\n\n`commentVersion` is saved whenever you read or change it. After a 412, read it again first.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `body` | string | yes | at least 1 characters, at most 20000 characters |\n| `mentionedUserIds` | list of string (uuid) |  | default `[]` |"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete a comment",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/comments/{{commentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "comments",
+                "{{commentId}}"
+              ]
+            },
+            "description": "Delete your comment, or as a moderator any."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Attachments",
+      "description": "Three steps: announce the file, send it to the storage, then say it is there. It can be downloaded once the malware scan is done.",
+      "item": [
+        {
+          "name": "List attachments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [first] = body.data;",
+                  "  if (first && !pm.collectionVariables.get('attachmentId')) {",
+                  "    pm.collectionVariables.set('attachmentId', first.id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "attachments"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                }
+              ]
+            },
+            "description": "List files, the newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Announce a file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('attachmentId', body.attachment.id);",
+                  "  pm.collectionVariables.set('uploadUrl', body.upload.url);",
+                  "  pm.collectionVariables.set('uploadFields', JSON.stringify(body.upload.fields));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"hello.txt\",\n  \"contentType\": \"text/plain\",\n  \"sizeBytes\": 19\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "attachments"
+              ]
+            },
+            "description": "Announce a file and get an address to send it to.\n\n`sizeBytes` must be the exact size of the file.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `fileName` | string | yes | at least 1 characters, at most 255 characters |\n| `contentType` | string |  | at most 127 characters, default `\"application/octet-stream\"` |\n| `sizeBytes` | integer | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "(local) Send the file to the storage",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const fields = JSON.parse(pm.collectionVariables.get('uploadFields') || '{}');",
+                  "const part = (disposition, value) => `--postman-upload\\r\\nContent-Disposition: form-data; ${disposition}\\r\\n\\r\\n${value}\\r\\n`;",
+                  "const parts = Object.entries(fields).map(([name, value]) => part(`name=\"${name}\"`, value));",
+                  "parts.push(part('name=\"file\"; filename=\"hello.txt\"', 'Hello from Postman.'), '--postman-upload--\\r\\n');",
+                  "pm.variables.set('uploadBody', parts.join(''));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=postman-upload"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{uploadBody}}",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "description": "Not part of the API: goes to the address from **Announce a file**, within 10 minutes. Sends the 19 bytes `Hello from Postman.`. For a file of your own, change the body to form-data, add every entry of `uploadFields`, and add the file last as `file`."
+          },
+          "response": []
+        },
+        {
+          "name": "Say the upload is finished",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/attachments/{{attachmentId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "attachments",
+                "{{attachmentId}}",
+                "complete"
+              ]
+            },
+            "description": "Say that the upload is finished, so it gets scanned."
+          },
+          "response": []
+        },
+        {
+          "name": "Get a download address",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/attachments/{{attachmentId}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "attachments",
+                "{{attachmentId}}",
+                "download"
+              ]
+            },
+            "description": "Get an address to download a clean file, for 5 minutes.\n\nAnswers with an error until the scan is done. Try again after a few seconds."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete an attachment",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/tasks/{{taskId}}/attachments/{{attachmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "tasks",
+                "{{taskId}}",
+                "attachments",
+                "{{attachmentId}}"
+              ]
+            },
+            "description": "Delete your file, or as a moderator any."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "description": "You are not notified of what you do yourself, so a new account has none.",
+      "item": [
+        {
+          "name": "List my notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const [newest] = body.data;",
+                  "  if (newest) pm.collectionVariables.set('notificationId', newest.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": true,
+                  "description": "integer, default 25"
+                },
+                {
+                  "key": "unread",
+                  "value": "",
+                  "disabled": true,
+                  "description": "string"
+                }
+              ]
+            },
+            "description": "Your notifications, the newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Count unread notifications",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notifications",
+                "unread-count"
+              ]
+            },
+            "description": "How many you have not read. Stops at 100."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark one as read",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            },
+            "description": "Mark a notification as read."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark one as unread",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            },
+            "description": "Mark a notification as unread."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark all as read",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New for each action. Send the same one again to retry safely"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upTo\": \"{{notificationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Mark everything up to one notification as read.\n\nMarks `upTo` and everything older.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `upTo` | string (uuid) | yes |  |"
+          },
+          "response": []
+        },
+        {
+          "name": "Read my preferences",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notification-preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notification-preferences"
+              ]
+            },
+            "description": "What you are notified about here, and how."
+          },
+          "response": []
+        },
+        {
+          "name": "Change one preference",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inApp\": true,\n  \"email\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/orgs/{{orgId}}/notification-preferences/task.assigned",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orgs",
+                "{{orgId}}",
+                "notification-preferences",
+                "task.assigned"
+              ]
+            },
+            "description": "Choose how to hear about one kind of thing.\n\nThe last part of the address is one of `task.assigned`, `task.status_changed`, `comment.mentioned`, `comment.created`, `project.added`, `file.rejected`.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `inApp` | boolean | yes |  |\n| `email` | boolean | yes |  |"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Is it running",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "live"
+              ]
+            },
+            "description": "Is the process running."
+          },
+          "response": []
+        },
+        {
+          "name": "Is it ready",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ]
+            },
+            "description": "Can it serve requests, including its database."
+          },
+          "response": []
+        },
+        {
+          "name": "Public signing keys",
+          "event": [],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/.well-known/jwks.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ".well-known",
+                "jwks.json"
+              ]
+            },
+            "description": "The public keys that access tokens are checked with."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+# One version of the application, in one of two colours. A new version starts in the colour that is free, while the version
+# before it goes on answering in the other. For that time both are in the same networks, so the names that others look up
+# carry the colour. The images come from images.env of the release, the settings from /etc/saas/settings.env.
+name: saas-${COLOR:?}
+
+# Often while it starts, so that the deployment goes on at once.
+x-health: &health { interval: 15s, timeout: 5s, start_period: 90s, start_interval: 1s }
+
+# They write nothing to their disk and need no right of an administrator.
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges=true]
+  # They have 25 seconds to finish what they began.
+  stop_grace_period: 30s
+  logging: { driver: local, options: { max-size: 10m, max-file: '5' } }
+
+services:
+  # Started by deploy.sh before the others. The release image has the migrations and the program that runs them.
+  migrate:
+    profiles: [migrate]
+    image: ${RELEASE_IMAGE:?}
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges=true]
+    environment:
+      DATABASE_URL: postgres://saas_owner:${SAAS_OWNER_PASSWORD:?}@postgres:5432/saas?sslmode=disable
+    # --strict refuses migrations that are older than one already applied.
+    command: [migrate, --strict]
+    networks: [db]
+
+  api:
+    <<: *service
+    image: ${CORE_IMAGE:?}
+    environment: &api-env
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: '3000'
+      # Nginx, which writes the address of the client itself.
+      TRUSTED_PROXY_HOPS: '1'
+      API_URL: &site https://${DOMAIN:?}
+      WEB_URL: *site
+      CORS_ORIGINS: *site
+      DATABASE_URL_CORE: &database-core postgres://app_core:${APP_CORE_PASSWORD:?}@pgbouncer:6432/saas
+      DATABASE_URL_IDENTITY: postgres://app_identity:${APP_IDENTITY_PASSWORD:?}@pgbouncer:6432/saas
+      REDIS_CACHE_URL: &cache redis://redis-cache:6379
+      APP_SECRET_KEYS: ${APP_SECRET_KEYS:?}
+      AUTH_SIGNING_KEYS: ${AUTH_SIGNING_KEYS:?}
+      STORAGE_URL: http://storage:8333
+      STORAGE_PUBLIC_URL: &files https://${FILES_DOMAIN:?}
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?}
+      STORAGE_UPLOADS_BUCKET: saas-uploads
+      STORAGE_FILES_BUCKET: saas-files
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRETS: ${STRIPE_WEBHOOK_SECRETS:-}
+      STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
+      # Without a key the product says that it has no assistant.
+      AI_URL: ${OPENAI_API_KEY:+http://ai-${COLOR}:8000}
+      AI_SERVICE_SECRETS: ${OPENAI_API_KEY:+${AI_SERVICE_SECRETS:?}}
+    mem_limit: 1g
+    deploy: { replicas: '${API_REPLICAS:-2}' }
+    networks:
+      edge: { aliases: ['api-${COLOR}'] }
+      data:
+      ai: { aliases: ['api-${COLOR}'] }
+      out:
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
+
+  worker:
+    <<: *service
+    image: ${CORE_IMAGE}
+    command: [dist/main-worker.js]
+    environment:
+      <<: *api-env
+      AUTH_SIGNING_KEYS: '' # only the API may sign tokens
+      STRIPE_WEBHOOK_SECRETS: '' # only the API receives webhooks
+      DATABASE_URL_SYSTEM: postgres://app_system:${APP_SYSTEM_PASSWORD:?}@pgbouncer:6432/saas
+      REDIS_QUEUE_URL: redis://redis-queue:6379
+      SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
+      MAIL_FROM: ${MAIL_FROM:-${APP_NAME:-SaaS System} <no-reply@${DOMAIN}>}
+      SCANNER_URL: tcp://clamav:3310
+    mem_limit: 1g
+    networks: [data, ai, scan, out]
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
+
+  realtime:
+    <<: *service
+    image: ${CORE_IMAGE}
+    command: [dist/main-realtime.js]
+    # Not the variables of the API: this process holds no signing key and no access to accounts or files.
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      REALTIME_PORT: '3002'
+      DATABASE_URL_CORE: *database-core
+      REDIS_CACHE_URL: *cache
+      API_URL: *site
+      AUTH_KEYS_URL: http://api-${COLOR}:3000/.well-known/jwks.json
+      CORS_ORIGINS: *site
+    mem_limit: 1g
+    networks:
+      edge: { aliases: ['realtime-${COLOR}'] }
+      data:
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
+
+  web:
+    <<: *service
+    image: ${WEB_IMAGE:?}
+    # Nothing here is secret: except for the last one, browsers get to see all of it.
+    environment:
+      APP_NAME: ${APP_NAME:-SaaS System}
+      API_URL: *site
+      REALTIME_URL: *site
+      STORAGE_PUBLIC_URL: *files
+      API_INTERNAL_URL: http://api-${COLOR}:3000
+    mem_limit: 1g
+    networks:
+      edge: { aliases: ['web-${COLOR}'] }
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3100/health').then((r) => process.exit(r.ok ? 0 : 1))"
+
+  ai:
+    <<: *service
+    profiles: [ai]
+    image: ${AI_IMAGE:?}
+    environment:
+      &ai-env # The only role it has. It sees conversations and the search index, and nothing of projects, people or payments.
+      DATABASE_URL_AI: postgres://app_ai:${APP_AI_PASSWORD:?}@pgbouncer:6432/saas
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORE_URL: http://api-${COLOR}:3000
+      AI_SERVICE_SECRETS: ${AI_SERVICE_SECRETS:?}
+      AI_MODEL: ${AI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    mem_limit: 1500m
+    networks:
+      ai: { aliases: ['ai-${COLOR}'] }
+      out:
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import urllib.request as r; r.urlopen("http://127.0.0.1:8000/health/ready", timeout=3)'
+
+  ai-worker:
+    <<: *service
+    profiles: [ai]
+    image: ${AI_IMAGE}
+    command: [python, -m, saas_ai.worker]
+    environment: *ai-env
+    tmpfs: ['/tmp:size=1m']
+    mem_limit: 1g
+    networks: [ai, out]
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'test -n "$$(find /tmp/worker-alive -mmin -1)"']
+
+networks:
+  # For those that talk to other companies: payments, sign-in with Google or GitHub, email, the AI model.
+  out:
+  # Made by compose.yaml. Except for the last one, they have no way out to the internet.
+  edge: { external: true, name: saas-edge }
+  data: { external: true, name: saas-data }
+  db: { external: true, name: saas-db }
+  ai: { external: true, name: saas-ai }
+  scan: { external: true, name: saas-scan }

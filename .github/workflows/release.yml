@@ -1,0 +1,66 @@
+name: Release
+
+# For every commit on the main branch: all tests, then its images are published and signed, then staging gets them.
+# Production gets the same ones, when somebody asks for it: deploy.yml.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Nothing that is published comes out of a cache, which another run could have changed. What these runs build goes into
+# the cache, for pull requests.
+cache-mode: write-only
+
+# One at a time. Of those that wait, only the newest is kept, because it contains the others.
+concurrency: release
+
+jobs:
+  ci:
+    name: CI
+    uses: $/.github/workflows/ci.yml
+    permissions: { contents: read }
+
+  # Has to be in this file: the signature says "release.yml on main", and servers start nothing else. So there is no code
+  # of other people in this job, apart from GitHub's own and the program that signs.
+  publish:
+    name: Publish and sign
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # lets this job prove who it is, so there is no key that could be stolen
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images }
+      - name: Publish what was tested
+        id: publish
+        env: { TOKEN: '${{ github.token }}' }
+        run: |
+          zstd --decompress --stdout images.tar.zst | docker load
+          for image in core web ai; do docker tag "saas-$image:local" "saas-$image:$GITHUB_SHA"; done
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          release=$(node infra/server/publish.ts "ghcr.io/${GITHUB_REPOSITORY,,}" "$GITHUB_SHA")
+          echo "release=$release" >>"$GITHUB_OUTPUT"
+      # With the same program that a server checks it with.
+      - name: Sign it
+        env: { RELEASE: '${{ steps.publish.outputs.release }}' }
+        run: |
+          cosign=$(sed -n 's/^cosign=//p' infra/server/saas)
+          docker run --rm --user 0 --volume ~/.docker:/docker:ro --env DOCKER_CONFIG=/docker \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN "$cosign" sign --yes "$RELEASE"
+
+  staging:
+    name: Staging
+    needs: publish
+    uses: $/.github/workflows/deploy.yml
+    permissions: { actions: read, deployments: write }
+    with: { environment: staging, version: '${{ github.sha }}' }
+    secrets: { DEPLOY_SSH_KEY: '${{ secrets.DEPLOY_SSH_KEY }}' }

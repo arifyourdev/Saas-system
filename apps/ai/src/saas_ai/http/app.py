@@ -205,7 +205,7 @@ def create_app(
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "version": logs.VERSION}
 
     @app.get("/health/ready")
     async def ready() -> dict[str, str]:

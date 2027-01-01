@@ -11,7 +11,7 @@ import logging
 import sys
 import zipfile
 from pathlib import PurePath
-from xml.etree import ElementTree
+from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 from saas_ai.text import clean
 

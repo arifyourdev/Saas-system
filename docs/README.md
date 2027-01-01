@@ -14,6 +14,7 @@
 | 11. Web app, before Milestone 10 | Approved 2026-12-28: [guide](web/README.md) |
 | 10. AI assistant | Approved 2026-12-28: [guide](ai/README.md) |
 | 12. Testing and performance | Approved 2027-01-01: [testing](testing/README.md), [performance](performance/README.md) |
+| 13. Docker, CI and CD | [Guide](delivery/README.md), waiting for approval |
 
 ## Read in this order
 
@@ -53,6 +54,7 @@
 | [0021](adr/0021-openai.md) | OpenAI for the model and the vectors |
 | [0022](adr/0022-statements-under-load.md) | Kept query plans, and transactions that start together with their first query |
 | [0023](adr/0023-overload.md) | A server refuses what is too much, instead of letting everybody wait |
+| [0024](adr/0024-releases.md) | One signed release for every environment, and two colours on a server |
 
 ## Evidence
 

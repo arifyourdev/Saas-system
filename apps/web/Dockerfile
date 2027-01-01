@@ -7,7 +7,8 @@ RUN npm install --global --ignore-scripts pnpm@11.29.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile
+# Packages are kept between builds. Without this each change to the code downloads all of them again.
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm exec tsc -b packages/contracts \
   && pnpm --filter @saas/web build \
@@ -16,8 +17,12 @@ RUN pnpm exec tsc -b packages/contracts \
 # No shell or package manager: less to patch, and less for an attacker to use.
 FROM gcr.io/distroless/nodejs26-debian13@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578
 WORKDIR /app
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3100
+# Keeps connections longer than Nginx does (60 s), which could otherwise use one just as it is closed here.
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3100 KEEP_ALIVE_TIMEOUT=65000
 COPY --from=build /repo/apps/web/.next/standalone .
 USER nonroot
 EXPOSE 3100
 CMD ["apps/web/server.js"]
+# Shown by /health. Last, because it is different in each release.
+ARG VERSION=dev
+ENV APP_VERSION=$VERSION

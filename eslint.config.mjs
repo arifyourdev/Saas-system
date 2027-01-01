@@ -63,7 +63,7 @@ export default tseslint.config(
   },
   {
     // Started by hand, and talks to whoever started it.
-    files: ['apps/web/e2e/stack.ts', 'load/*.ts'],
+    files: ['apps/web/e2e/stack.ts', 'load/*.ts', 'infra/server/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

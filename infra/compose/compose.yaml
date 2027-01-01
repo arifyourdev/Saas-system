@@ -1,6 +1,7 @@
 # Local development environment. Passwords are local-only defaults; override them in .env.
 # `up` starts databases only. Add `--profile app` to run the built images of the application too, and `--profile ai` for
-# the assistant, which needs keys for the model and the embeddings. compose.demo.yaml replaces both by fixed rules.
+# the assistant, which needs a key of OpenAI. compose.demo.yaml replaces the model by fixed rules. Servers have files of
+# their own, without any default password: infra/server.
 name: saas
 
 x-db-passwords: &db-passwords
@@ -9,6 +10,9 @@ x-db-passwords: &db-passwords
   APP_IDENTITY_PASSWORD: ${APP_IDENTITY_PASSWORD:-local-identity}
   APP_SYSTEM_PASSWORD: ${APP_SYSTEM_PASSWORD:-local-system}
   APP_AI_PASSWORD: ${APP_AI_PASSWORD:-local-ai}
+
+# Often while it starts, so that whoever waits for it goes on at once.
+x-health: &health { interval: 10s, timeout: 5s, start_period: 60s, start_interval: 1s }
 
 services:
   postgres:
@@ -97,6 +101,8 @@ services:
       - -volume.max=100
       - -master.volumeSizeLimitMB=256
       - -s3.allowedOrigins=${CORS_ORIGINS:-http://localhost:3100}
+      # Otherwise it reports statistics to its maker.
+      - -master.telemetry=false
     environment:
       AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-local-files}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-local-files}
@@ -168,6 +174,13 @@ services:
       AI_URL: ${AI_URL:+http://ai:8000}
       AI_SERVICE_SECRETS: ${AI_URL:+${AI_SERVICE_SECRETS:-}}
     ports: ['127.0.0.1:${API_PORT:-3000}:3000']
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
     depends_on: &core-needs
       migrate: { condition: service_completed_successfully }
       pgbouncer: { condition: service_started }
@@ -191,6 +204,13 @@ services:
       MAIL_FROM: ${MAIL_FROM:-SaaS <no-reply@localhost.test>}
       SCANNER_URL: tcp://clamav:3310
       NOTIFICATION_EMAIL_DELAY_SECONDS: ${NOTIFICATION_EMAIL_DELAY_SECONDS:-180}
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
     depends_on:
       <<: *core-needs
       clamav: { condition: service_healthy }
@@ -210,6 +230,13 @@ services:
       AUTH_KEYS_URL: http://api:3000/.well-known/jwks.json
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3100}
     ports: ['127.0.0.1:${REALTIME_PORT:-3002}:3002']
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"
     depends_on:
       migrate: { condition: service_completed_successfully }
       pgbouncer: { condition: service_started }
@@ -286,6 +313,13 @@ services:
       API_INTERNAL_URL: http://api:3000
     read_only: true
     ports: ['127.0.0.1:${WEB_PORT:-3100}:3100']
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3100/health').then((r) => process.exit(r.ok ? 0 : 1))"
 
 volumes:
   pgdata:

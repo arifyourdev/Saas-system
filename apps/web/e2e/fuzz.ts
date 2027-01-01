@@ -166,12 +166,11 @@ function settings({ token, orgId, kept, spare, doomed, changed }: Known): string
       /^PUT .*\/projects\/\{projectId\}\/(members|teams)\//,
       use(paths, { ...often, 'body.roleId': kept.projectRoles }),
     ),
-    ...(['conversations', 'preferences'] as const).map((kind) =>
-      rule(new RegExp(`^DELETE .*/ai/${kind}/`), use({ 'path.id': spare.assistant[kind] })),
-    ),
-    ...(['conversations', 'runs', 'proposals'] as const).map((kind) =>
-      rule(new RegExp(`/ai/${kind}/`), use({ 'path.id': kept.assistant[kind] }, often)),
-    ),
+    rule(/^DELETE .*\/ai\/conversations\//, use({ 'path.id': spare.assistant.conversations })),
+    rule(/^DELETE .*\/ai\/preferences\//, use({ 'path.id': spare.assistant.preferences })),
+    rule(/\/ai\/conversations\//, use({ 'path.id': kept.assistant.conversations }, often)),
+    rule(/\/ai\/runs\//, use({ 'path.id': kept.assistant.runs }, often)),
+    rule(/\/ai\/proposals\//, use({ 'path.id': kept.assistant.proposals }, often)),
     // The parts of a thing are deleted elsewhere than the thing itself, or none would be left. A project comes with all.
     rule([`DELETE ${project}`], use({ 'path.projectId': [doomed.project] }), deleted),
     rule(/^DELETE \/v1\/orgs\/\{orgId\}\/\w+\/\{\w+\}$/, use(inPaths(doomed)), deleted),

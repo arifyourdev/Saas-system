@@ -62,4 +62,4 @@ If the first load turned out to be too slow for people, the way would be a go-be
 
 Milestone 12 [measured it](../performance/README.md#the-first-page), and a go-between is not needed. What people waited for were requests one after the other: first the organization, then the project, then the board. A page now asks at once for everything that its address names. Opening a board again takes 1.3 s from another continent, before that 1.8 s, and 0.7 s from nearby.
 
-One detour is left on the first visit: the API has another address, so the browser asks it for permission first. Milestone 14 can send `/v1` of the web app's own address straight to the API. That saves about half a second from another continent, and the web server still knows no user.
+One detour is left on the first visit if the API has another address: the browser asks it for permission first. So on a server, Nginx sends `/v1` of the web app's own address straight to the API ([ADR 0024](0024-releases.md)), and Milestone 14 does the same on AWS. That saves about half a second from another continent, and the web server still knows no user.

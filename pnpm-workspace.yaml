@@ -2,10 +2,13 @@ packages:
   - apps/*
   - packages/*
 
-# Wait a day before accepting a new release. Most malicious packages are found and removed within hours.
-minimumReleaseAge: 1440
+# Wait a day before accepting a new release. Most malicious packages are found and removed within hours. Dependabot waits
+# a week, but not with a repair of a known weakness, and that should not have to wait here.
+minimumReleaseAge: 1440 # nosemgrep: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
 # Refuse a release without the proof of origin that earlier ones had. That is how a stolen account shows.
 trustPolicy: no-downgrade
+# What our packages need has to come from the registry too, and not from an address that somebody chose.
+blockExoticSubdeps: true
 
 # Packages may not run code when they are installed. Add one here only after reading what its script does.
 strictDepBuilds: true

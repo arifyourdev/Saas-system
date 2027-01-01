@@ -1,21 +1,27 @@
 version: 2
+# Most malicious releases are found within days, so a new one has to be a week old. Fixes for known weaknesses come at once.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
   - package-ecosystem: uv
     directory: /apps/ai
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: docker
-    directories: [/apps/core, /apps/web, /apps/ai]
+    directories: [/apps/core, /apps/web, /apps/ai, /infra/server, /infra/server/test]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
   - package-ecosystem: docker-compose
-    directory: /infra/compose
+    directories: [/infra/compose, /infra/server]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }

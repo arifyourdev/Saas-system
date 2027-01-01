@@ -1,0 +1,105 @@
+name: Deploy
+run-name: ${{ inputs.action }} on ${{ inputs.environment }} ${{ inputs.version }}
+
+# Puts a version into service, or the one before it again. By hand, here on GitHub. For staging also after every release.
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { type: choice, options: [production, staging], description: Where }
+      action: { type: choice, options: [deploy, rollback], description: What }
+      version:
+        type: string
+        description: 'The full name of a commit. Empty: the newest release, or with "rollback" the version before.'
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      action: { type: string, default: deploy }
+      version: { type: string, required: true }
+    secrets:
+      DEPLOY_SSH_KEY: { required: false }
+
+permissions: {}
+
+jobs:
+  choose:
+    name: Which version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read }
+    outputs: { version: '${{ steps.choose.outputs.version }}' }
+    steps:
+      # By hand, only versions that went all the way through release.yml, so through every test and staging.
+      # Which version a server can go back to, it knows itself.
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$ACTION" = deploy ]; then
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&status=success&per_page=1"
+            found=$(gh api "$runs&head_sha=$VERSION" --jq '.workflow_runs[0].head_sha // empty')
+            if [ -z "$found" ]; then
+              echo "::error::No successful run of the Release workflow for ${VERSION:-any commit}."
+              exit 1
+            fi
+            VERSION=$found
+          fi
+          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+
+  deploy:
+    name: ${{ inputs.action }} ${{ needs.choose.outputs.version }} on ${{ inputs.environment }}
+    needs: choose
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { deployments: write }
+    # Waits here for the approval that the environment asks for. GitHub would write down the newest commit of the branch
+    # as deployed, so the last step does that itself, with the right one.
+    environment: { name: '${{ inputs.environment }}', deployment: false }
+    concurrency: 'deploy-${{ inputs.environment }}'
+    env:
+      DOMAIN: ${{ vars.DOMAIN }}
+      VERSION: ${{ needs.choose.outputs.version }}
+    steps:
+      - name: Is there a server?
+        id: server
+        run: |
+          if [ -n "$DOMAIN" ]; then
+            echo "exists=yes" >>"$GITHUB_OUTPUT"
+          else
+            echo "::warning::The environment has no variable DOMAIN, so there is nothing to deploy to. See docs/delivery."
+            test "$GITHUB_EVENT_NAME" != workflow_dispatch
+          fi
+      - name: Ask the server
+        if: steps.server.outputs.exists
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" >~/.ssh/server
+          echo "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          ssh -i ~/.ssh/server -o BatchMode=yes -o ServerAliveInterval=20 "deploy@$DOMAIN" "$ACTION${VERSION:+ $VERSION}"
+      # From outside, certificate included.
+      - name: What does a visitor get?
+        if: steps.server.outputs.exists
+        id: visit
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --output /dev/null "https://$DOMAIN/v1/plans"
+          found=$(curl --fail --silent --show-error "https://$DOMAIN/health" | jq --raw-output .version)
+          echo "$found is in service at https://$DOMAIN" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$found" = "${VERSION:-$found}"
+          echo "version=$found" >>"$GITHUB_OUTPUT"
+      - name: Write it down
+        if: steps.server.outputs.exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          FOUND: ${{ steps.visit.outputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          deployments=repos/$GITHUB_REPOSITORY/deployments
+          id=$(gh api "$deployments" -f ref="$FOUND" -f environment="$ENVIRONMENT" -F auto_merge=false -F 'required_contexts[]' --jq .id)
+          gh api "$deployments/$id/statuses" -f state=success -f environment_url="https://$DOMAIN" -f log_url="$RUN" --silent

@@ -1,0 +1,69 @@
+# Looks for weaknesses in what we wrote ourselves, and for secrets. Each part is a program of somebody else. It can read
+# what Git knows of this folder, and nothing more. Started by scripts/scan.sh, here as in CI.
+name: saas-scan
+
+x-scanner: &scanner
+  volumes: ['source:/src:ro']
+  working_dir: /src
+  # Git refuses folders that belong to somebody else.
+  environment: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: safe.directory, GIT_CONFIG_VALUE_0: /src }
+  # Whoever reads our code has no way to send it anywhere.
+  network_mode: none
+
+services:
+  # Takes the files from standard input.
+  source:
+    profiles: [source]
+    image: &shellcheck koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd
+    volumes: ['source:/src']
+    network_mode: none
+    command: [tar, -x, -C, /src]
+
+  # Passwords and keys, in every commit that there ever was.
+  secrets:
+    <<: *scanner
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    command: [git, /src, --verbose, --redact, --no-banner]
+
+  # Patterns in our code that tend to be weaknesses. The rules come from the internet each time, the code stays here.
+  code:
+    <<: *scanner
+    network_mode: bridge
+    image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+    command:
+      - semgrep
+      - scan
+      - --metrics=off
+      - --error
+      - --config=p/default
+      - --config=p/typescript
+      - --config=p/python
+      - --config=p/security-audit
+      # Not for us: one is about Python before 3.7, and the other does not know `add_header_inherit` in nginx.conf.
+      - --exclude-rule=python.lang.compatibility.python37.python37-compatibility-importlib2
+      - --exclude-rule=generic.nginx.security.header-redefinition.header-redefinition
+
+  # Workflows: can a pull request take one over, and has each only the rights that it needs?
+  workflows:
+    <<: *scanner
+    image: ghcr.io/zizmorcore/zizmor:1.34.0@sha256:7f345fd799c6c70a228d2e32e36cd5cf679fd622bc4431bc9cd8a8c02cda27c3
+    command: [--offline, --no-progress, .github]
+
+  # Mistakes in workflows that would only show when they run.
+  workflow-syntax:
+    <<: *scanner
+    image: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+  # Our own scripts. Some run on a server, as root.
+  scripts:
+    <<: *scanner
+    image: *shellcheck
+    command: [/bin/sh, -c, 'find . -name "*.sh" -o -path ./infra/server/saas | xargs shellcheck']
+
+  migrations:
+    <<: *scanner
+    image: ghcr.io/sbdchd/squawk:2.77.0@sha256:e309ddcd78a866a98fedcc959b61ea5b48ec35f60a5fd48c0dc20f17e4cb3061
+    entrypoint: [/bin/sh, db/lint.sh]
+
+volumes:
+  source:

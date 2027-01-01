@@ -5,5 +5,7 @@ export const dynamic = 'force-dynamic';
 /** For the load balancer. Needs nothing else to be up: the pages work out what to say when the API is away. */
 export function GET(): Response {
   publicConfig();
-  return Response.json({ status: 'ok' }, { headers: { 'cache-control': 'no-store' } });
+  // The commit this was built from. apps/web/Dockerfile writes it into the image.
+  const version = process.env['APP_VERSION'] || 'dev';
+  return Response.json({ status: 'ok', version }, { headers: { 'cache-control': 'no-store' } });
 }

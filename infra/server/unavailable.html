@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Shown by Nginx when no page can be had from the application. It needs nothing else, because nothing else may be there. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta http-equiv="refresh" content="15" />
+    <title>Back in a moment</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        display: grid;
+        place-content: center;
+        min-height: 90vh;
+        margin: 0 1.5rem;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+      }
+      p {
+        margin: 0;
+        max-width: 32rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Back in a moment</h1>
+      <p>
+        We cannot show this page right now. Your work is safe. This page tries again by itself every 15
+        seconds.
+      </p>
+    </main>
+  </body>
+</html>

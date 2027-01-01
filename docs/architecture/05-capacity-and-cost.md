@@ -82,7 +82,7 @@ at about 400. Milestone 14 repeats it with 600 and 1,200 on AWS, with the sizes 
 ## 5.4 Running cost
 
 Monthly estimate, us-east-1, on demand. **AWS unit prices are from memory and unchecked, so allow 30% either
-way.** Terraform in Milestone 13 allows a proper estimate before anything is created.
+way.** Terraform in Milestone 14 allows a proper estimate before anything is created.
 
 | Item | Production start | Demo, always on |
 |---|---|---|

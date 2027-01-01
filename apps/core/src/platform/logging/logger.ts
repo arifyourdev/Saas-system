@@ -3,6 +3,7 @@ import { trace } from '@opentelemetry/api';
 import { pino, stdSerializers, type DestinationStream, type Logger } from 'pino';
 
 import { workContext } from '../context/work-context.js';
+import { version } from '../version.js';
 
 export type { Logger };
 
@@ -14,7 +15,7 @@ export function createLogger(service: string, level: string, destination?: Desti
   return pino(
     {
       level,
-      base: { service },
+      base: { service, version },
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
       // A safety net, not permission to log these.

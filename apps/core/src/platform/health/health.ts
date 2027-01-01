@@ -4,6 +4,7 @@ import type { FastifyReply } from 'fastify';
 
 import { Public } from '../http/access.js';
 import { LOGGER, type Logger } from '../logging/logger.js';
+import { version } from '../version.js';
 
 export type HealthChecks = Record<string, () => Promise<unknown>>;
 
@@ -21,8 +22,8 @@ class HealthController {
 
   /** Is the process running? Checks nothing else: restarting it would not repair a database. */
   @Get('live')
-  live(): { status: 'ok' } {
-    return { status: 'ok' };
+  live(): { status: 'ok'; version: string } {
+    return { status: 'ok', version };
   }
 
   /** Can it do useful work now? */

@@ -1,15 +1,17 @@
 name: CI
 
+# For every pull request, and as the first part of a release: release.yml.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
+# Nothing here can change anything. What a pull request brings is code of somebody else until it is merged.
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A newer commit in a pull request makes this run pointless. On the main branch each one goes on to the end.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 # Actions are pinned to commits, because a tag can be moved to different code. Dependabot updates them.
@@ -89,38 +91,43 @@ jobs:
       # No real model is asked, so no key is needed and nothing is paid.
       - run: sh apps/ai/test.sh
 
-  image:
-    name: Container images
+  images:
+    name: Container images and a whole release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: *checkout
         with: { persist-credentials: false }
+      - uses: *node
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/core/Dockerfile
           tags: saas-core:local
+          build-args: &version VERSION=${{ github.sha }}
           load: true
-          cache-from: type=gha,scope=core
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha,scope=core' || '' }}
           cache-to: type=gha,mode=max,scope=core
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/web/Dockerfile
           tags: saas-web:local
+          build-args: *version
           load: true
-          cache-from: type=gha,scope=web
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha,scope=web' || '' }}
           cache-to: type=gha,mode=max,scope=web
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/ai
           tags: saas-ai:local
+          build-args: *version
           load: true
-          cache-from: type=gha,scope=ai
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha,scope=ai' || '' }}
           cache-to: type=gha,mode=max,scope=ai
-      - name: The images start and answer
+      - name: The development environment starts and answers
         run: |
           node scripts/create-env.mjs
           export AI_URL=http://ai:8000
@@ -131,18 +138,51 @@ jobs:
           for url in http://127.0.0.1:3000/v1/plans http://127.0.0.1:3002/health/ready http://127.0.0.1:3100/pricing; do
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors "$url"
           done
+          $dc down --volumes
+      # On a server that exists only for this: infra/server/test/rehearsal.ts.
+      - name: A release from beginning to end, and what can go wrong on the way
+        run: node infra/server/test/rehearsal.ts
       - uses: &trivy aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: saas-core:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
       - uses: *trivy
         with: { image-ref: saas-web:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
       - uses: *trivy
         with: { image-ref: saas-ai:local, severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
+      # A release publishes exactly what was tested here. Nothing is built a second time.
+      - if: github.event_name == 'push'
+        run: docker save saas-core:local saas-web:local saas-ai:local | zstd -T0 >images.tar.zst
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          {
+            name: images,
+            path: images.tar.zst,
+            compression-level: 0,
+            retention-days: 1,
+            if-no-files-found: error,
+          }
 
-  secrets:
-    name: Secret scan
+  scan:
+    name: Weaknesses in our own code, secrets in any commit
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: *checkout
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
+      - run: sh scripts/scan.sh
+      # A database remembers which migrations it has, and not what was in them. A change would never reach it.
+      - name: No change of a migration that is on the main branch
+        if: github.event_name == 'pull_request'
+        run: git diff --exit-code --stat --diff-filter=MDR "$BASE...HEAD" -- db/migrations
+        env: { BASE: '${{ github.event.pull_request.base.sha }}' }
+
+  # The only check that GitHub has to know by name (.github/ruleset.json), however many there are above.
+  done:
+    name: Everything is fine
+    if: always()
+    needs: [static, integration, browser, database, ai, images, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: test "$RESULTS" = success,success,success,success,success,success,success
+        env: { RESULTS: "${{ join(needs.*.result, ',') }}" }

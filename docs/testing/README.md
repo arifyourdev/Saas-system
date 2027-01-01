@@ -16,9 +16,11 @@ pnpm test:ai               # the AI service, with fixed answers in place of the 
 pnpm test:e2e              # whole flows in Chrome
 pnpm test:fuzz             # thousands of unusual requests to every endpoint
 pnpm test:coverage         # which code no unit or integration test reaches
+pnpm rehearse              # a whole release on a throwaway server, and what can go wrong on the way
+pnpm scan                  # weaknesses in our own code, workflows, scripts and migrations; secrets in any commit
 ```
 
-The last five start what they need in containers of their own, and remove it again. A running application is not touched. With
+All but the first start what they need in containers of their own, and remove it again. A running application is not touched. With
 `KEEP_TEST_ENV=1` in front, the containers stay for the next run, which then starts faster.
 
 **The integration tests, the browser tests, the fuzz test and the load test share these containers. Run one of them at a time.**
@@ -47,6 +49,7 @@ apps/ai/tests/                     The AI service, with an imitation of OpenAI
 └── evaluation/                    Fixed questions for the real model
 db/tests/                          The rules of the database, in SQL
 load/                              Load and failures
+infra/server/test/                 The rehearsal of a release
 .github/workflows/                 ci.yml for every change, nightly.yml for every night
 ```
 
@@ -66,6 +69,7 @@ wrong.
 | **Security** ([threat table](../architecture/04-security.md#42-main-threats)) | Does each control hold when someone attacks it? | One test for each threat, in the file of its topic | |
 | **Load** ([performance guide](../performance/README.md)) | Is it fast enough with the expected number of people? | The usual mix of requests with a large database | Finding out whether something works at all |
 | **Stress** ([performance guide](../performance/README.md#when-a-part-fails)) | What happens beyond that, and when a part dies? | More than it can do, crashes, outages, a deployment in the middle | |
+| **Rehearsal** ([delivery guide](../delivery/README.md#the-rehearsal)) | Does a new version reach people without an interruption, and a bad one not at all? | The images, Nginx, certificates, signatures, deployment, the way back | What the application does |
 | **AI evaluation** ([AI guide](../ai/README.md#is-the-model-good-enough)) | Are the answers of the real model right and safe? | Fixed questions with known answers, hidden orders | Rights and limits. The core checks those, and normal tests cover them |
 
 **Real parts instead of mocks.** The integration tests use the same PostgreSQL, PgBouncer, Redis, storage and virus scanner as production, with
@@ -132,7 +136,7 @@ need an email, Stripe, an authenticator or an upload, and the integration tests 
 
 ## Breaking the code on purpose
 
-A test that cannot fail proves nothing. So in every milestone we removed protections one by one and looked whether a test noticed: 315 in all.
+A test that cannot fail proves nothing. So in every milestone we removed protections one by one and looked whether a test noticed: 333 in all.
 The few that nobody noticed were second checks behind another one, or got a test.
 
 Do the same with your own change: take the new condition out, run the tests of that file, and put it back.
@@ -159,19 +163,13 @@ answers for cases that should never happen.
 
 ## Known weaknesses
 
-Two programs compare us with what has gone wrong elsewhere. Trivy looks at the packages and images that we use, in CI and every night.
-Semgrep looks at our own code, so far by hand (CI follows in Milestone 13):
+Programs compare us with what has gone wrong elsewhere, on every change and every night. Trivy looks at the packages and images that we use. `pnpm scan`
+[looks at what we wrote ourselves](../delivery/README.md#what-runs-when): code, workflows, scripts and migrations.
 
-```bash
-# In Git Bash on Windows. Hands over what Git knows, so not the .env file
-git ls-files -co --exclude-standard | tar -cf - -T - | MSYS_NO_PATHCONV=1 docker run --rm -i semgrep/semgrep sh -c 'tar -x -C /src && cd /src &&
-  semgrep scan --metrics=off --config p/default --config p/typescript --config p/python --config p/security-audit'
-```
-
-In Milestone 12, its 546 rules pointed at 13 places in 641 files. None is a weakness of the product: most are about tests, or are false alarms. It
-warned about reading Word files, for example, which happens in a process of its own with little memory and time, and a test tries it with a harmful
-file. One advice was good: pnpm now refuses a release that comes without the proof of origin that earlier ones had
-(`trustPolicy` in [pnpm-workspace.yaml](../../pnpm-workspace.yaml)). That is how a stolen account shows.
+The 564 rules of Semgrep pointed at 14 places in 663 files. None is a weakness of the product: most are false alarms, or about tests. It warned about
+reading Word files, for example, which happens in a process of its own with little memory and time, and a test tries it with a harmful file. Each has a
+note beside it now, so anything that the scan says is new. Two advices were good, and are in [pnpm-workspace.yaml](../../pnpm-workspace.yaml): pnpm refuses a
+release that comes without the proof of origin that earlier ones had, which is how a stolen account shows, and packages that do not come from the registry.
 
 Such programs know patterns, not our rules. Whether one customer can see another is checked by our own tests alone.
 
@@ -206,8 +204,9 @@ TEST_BROWSER=webkit pnpm test:e2e     # or firefox
 
 | When | What |
 |---|---|
-| Every pull request ([ci.yml](../../.github/workflows/ci.yml)) | Everything in the first table; whether generated files are up to date; the images start and have no known serious weakness; no secrets in the history |
-| Every night ([nightly.yml](../../.github/workflows/nightly.yml)) | The fuzz test with other requests and six times as many; Firefox and WebKit; weaknesses that became known since yesterday |
+| Every pull request ([ci.yml](../../.github/workflows/ci.yml)) | Everything in the first table; whether generated files are up to date; the development environment starts; the images have no known serious weakness; no weakness in our own code; no secret in any commit; no change of a migration that is on `main` |
+| Every release ([release.yml](../../.github/workflows/release.yml)) | The same, with images that are built from nothing |
+| Every night ([nightly.yml](../../.github/workflows/nightly.yml)) | The fuzz test with other requests and six times as many; Firefox and WebKit; weaknesses that became known since yesterday, in what we use, in the newest release and in all of our code |
 | By hand | [Load and failure tests](../performance/README.md), and the [evaluation of the model](../ai/README.md#is-the-model-good-enough), which costs money |
 
 Load tests are not in CI. Its small, shared servers would measure themselves. Milestone 14 repeats them on the servers that customers will use.
@@ -240,7 +239,7 @@ Load tests are not in CI. Its small, shared servers would measure themselves. Mi
 
 - **Nobody from outside has tried to break in yet.** All attacks here were thought up by the people who built the product, or by a program. Before the
   first real customers, someone who did not build it should try for a few days.
-- The nightly workflow has not run on GitHub yet, because nothing was pushed since it was written. Its three commands were tried here.
+- The nightly workflow has not run on GitHub yet, because it has not been pushed yet. Its commands were tried here.
 - The integration tests imitate Stripe, Google, Microsoft and GitHub. Nobody has bought a plan or signed in with the real ones yet.
 - The evaluation with the real model has been run in parts only. The [AI guide](../ai/README.md#is-the-model-good-enough) says which.
 - Programs find about a third of the problems that people with disabilities have. Nobody has tried a screen reader yet.
@@ -252,7 +251,7 @@ Load tests are not in CI. Its small, shared servers would measure themselves. Mi
 - [x] Every route with every role, and every table across organizations. Something new cannot be forgotten
 - [x] Requests that nobody thought of, for 138 of 141 operations
 - [x] Whole flows in Chrome, Firefox and the engine of Safari, and none breaks the security policy of its page
-- [x] 315 protections taken out on purpose
+- [x] 333 protections taken out on purpose
 - [x] What no test reaches was read
 - [x] Runs for every change and every night are written for CI
 - [ ] Nightly workflow seen on GitHub

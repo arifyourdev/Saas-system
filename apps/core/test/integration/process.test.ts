@@ -51,10 +51,16 @@ test('a request is traced from HTTP to the database under the ID the client rece
   const { output } = start('main-api', {
     ...baseEnv,
     PORT: '3987',
+    APP_VERSION: 'f00dfeed',
     OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${(collector.address() as AddressInfo).port}`,
     OTEL_BSP_SCHEDULE_DELAY: '100',
   });
   await vi.waitUntil(() => output().includes('api ready'), { timeout: 10_000 });
+  // A release asks for this, to know that the new version answers and not the old one.
+  const live: unknown = await (await fetch('http://127.0.0.1:3987/health/live')).json();
+  expect(live).toEqual({ status: 'ok', version: 'f00dfeed' });
+  expect(output()).toContain('"version":"f00dfeed"');
+
   const response = await fetch('http://127.0.0.1:3987/v1/plans');
   expect(response.status).toBe(200);
   const requestId = response.headers.get('x-request-id');

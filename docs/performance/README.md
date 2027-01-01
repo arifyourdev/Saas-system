@@ -230,9 +230,10 @@ names ([head-start.ts](../../apps/web/src/features/org/head-start.ts)). If that 
 about 400 kB of scripts, compressed: React is 74 of them, Next.js 48, and our own services with validation and live updates 75. Leaving out
 more would take other building blocks, not other settings.
 
-**What is left for Milestone 14**: the API has an address of its own, so on the first visit the browser asks it for permission before the real request. If
+**One address for everything**: when the API has an address of its own, the browser asks it for permission before the first real request. If
 `/v1` of the web app's address leads to the API, a first visit from another continent takes 2.4 instead of 2.9 s. This needs HTTP/2. With
-HTTP/1.1, a browser opens only six connections to one address, and opening a board again got slower.
+HTTP/1.1, a browser opens only six connections to one address, and opening a board again got slower. On a server of our own, [Nginx](../delivery/README.md#nginx)
+does this. On AWS it comes with Milestone 14.
 
 [first-load.spec.ts](../../apps/web/e2e/first-load.spec.ts) guards this: it fails if the scripts grow by a tenth, if a request is sent twice, or if a page waits for its
 organization again. It found a mistake at once: each page view renewed the session twice.

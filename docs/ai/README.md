@@ -207,8 +207,8 @@ Sources are numbered and lead to pages of the product.
 
 To replace the shared secret: put the new one first and the old one second on both sides, restart both, then remove the old one.
 
-**In production, `/internal` must not be reachable from outside.** The core refuses requests that came through a proxy, and the proxy of
-Milestone 14 will block the path as well.
+**In production, `/internal` must not be reachable from outside.** The core refuses requests that came through a proxy, and Nginx on
+[a server](../delivery/README.md#nginx) has no way to it. The load balancer of Milestone 14 must not have one either.
 
 What OpenAI sees: every project text, comment and readable file of organizations that use the assistant, for the vectors. And each question with the
 texts that belong to the answer. It does not train on them and [keeps them for up to 30 days](../architecture/03-ai-architecture.md#37-model-cost-and-retention).

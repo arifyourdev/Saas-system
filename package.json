@@ -16,7 +16,7 @@
     "dev:worker": "pnpm --filter @saas/core dev:worker",
     "dev:realtime": "pnpm --filter @saas/core dev:realtime",
     "dev:web": "pnpm --filter @saas/web dev",
-    "check": "pnpm build && pnpm typecheck:web && pnpm typecheck:load && pnpm lint && pnpm boundaries && pnpm test",
+    "check": "pnpm build && pnpm typecheck:web && pnpm typecheck:load && pnpm typecheck:server && pnpm lint && pnpm boundaries && pnpm test",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
     "boundaries": "depcruise apps/core/src packages/contracts/src --config .dependency-cruiser.cjs",
@@ -34,7 +34,10 @@
     "test:ai": "sh apps/ai/test.sh",
     "evaluate:ai": "sh apps/ai/evaluate.sh",
     "load": "node load/cli.ts",
-    "typecheck:load": "tsc -p load"
+    "typecheck:load": "tsc -p load",
+    "typecheck:server": "tsc -p infra/server",
+    "rehearse": "node infra/server/test/rehearsal.ts",
+    "scan": "sh scripts/scan.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

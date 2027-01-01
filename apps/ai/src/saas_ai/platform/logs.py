@@ -2,12 +2,16 @@
 
 import json
 import logging
+import os
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
 from opentelemetry import trace
+
+# The commit this was built from. The Dockerfile writes it into the image.
+VERSION = os.environ.get("APP_VERSION") or "dev"
 
 # Which run or request the present task works on.
 context: ContextVar[dict[str, str] | None] = ContextVar("log_context", default=None)
@@ -25,6 +29,7 @@ class _JsonLines(logging.Formatter):
             "level": record.levelname.lower(),
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "service": self._service,
+            "version": VERSION,
             **(context.get() or {}),
             "msg": record.getMessage(),
         }

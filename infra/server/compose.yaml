@@ -1,0 +1,222 @@
+# What stays on a server while versions of the application come and go: Nginx, databases, files and the virus scanner.
+# The application is in compose.app.yaml. deploy.sh starts both, with the settings from /etc/saas/settings.env.
+# A missing password stops it here. There are no defaults, unlike in the development environment.
+name: saas-base
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: [no-new-privileges=true]
+  # On this server only, and never more than 50 MB for each container.
+  logging: { driver: local, options: { max-size: 10m, max-file: '5' } }
+
+services:
+  # The only way in from outside. Its configuration is written by deploy.sh, once for each colour of the application, and
+  # `live` is a link to the one that answers now. Started by deploy.sh when there is something to lead to.
+  nginx:
+    <<: *service
+    profiles: [front]
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    entrypoint: [nginx, -g, 'daemon off;', -c, /etc/nginx/saas/live/nginx.conf]
+    stop_signal: SIGQUIT # finishes what it began
+    user: '101:101'
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 512m
+    # Uploads do not stop here, so this holds only requests to the API, which are small.
+    tmpfs: ['/tmp:uid=101,gid=101,mode=700,size=128m']
+    ports: ['80:80', '443:443']
+    volumes:
+      - /var/lib/saas/nginx:/etc/nginx/saas:ro
+      - /var/lib/saas/static:/srv/static:ro
+      - /var/lib/saas/acme:/var/lib/acme # private keys of the certificates
+    networks: [front, edge]
+
+  postgres:
+    <<: *service
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    environment:
+      POSTGRES_DB: saas
+      # Read only once, when the volume is empty. To change a password later, see docs/delivery/README.md.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      SAAS_OWNER_PASSWORD: ${SAAS_OWNER_PASSWORD:?}
+      APP_CORE_PASSWORD: &core-password ${APP_CORE_PASSWORD:?}
+      APP_IDENTITY_PASSWORD: &identity-password ${APP_IDENTITY_PASSWORD:?}
+      APP_SYSTEM_PASSWORD: &system-password ${APP_SYSTEM_PASSWORD:?}
+      APP_AI_PASSWORD: &ai-password ${APP_AI_PASSWORD:?}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - log_min_duration_statement=500
+    shm_size: 256m
+    # A clean end writes everything from memory to the disk first.
+    stop_grace_period: 2m
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - /var/lib/saas/files/bootstrap:/docker-entrypoint-initdb.d:ro
+    networks: [db]
+    healthcheck:
+      # -h forces TCP, which only answers after the bootstrap scripts have finished.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, saas]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  pgbouncer:
+    <<: *service
+    image: edoburu/pgbouncer:latest@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
+    environment:
+      APP_CORE_PASSWORD: *core-password
+      APP_IDENTITY_PASSWORD: *identity-password
+      APP_SYSTEM_PASSWORD: *system-password
+      APP_AI_PASSWORD: *ai-password
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        umask 077
+        for r in core identity system ai; do
+          v=$$(printenv APP_$$(echo $$r | tr a-z A-Z)_PASSWORD)
+          printf '"app_%s" "%s"\n' "$$r" "$$v"
+        done > /tmp/userlist.txt
+        exec pgbouncer /etc/saas/pgbouncer.ini
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ['/tmp:uid=70,gid=70,mode=700,size=1m']
+    volumes: ['/var/lib/saas/files/pgbouncer:/etc/saas:ro']
+    networks: [db, data, ai]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -p, '6432', -U, app_core, -d, saas]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    depends_on: { postgres: { condition: service_healthy } }
+
+  # Two instances, because one eviction policy cannot suit both. Losing a queued job is a fault; losing a cached value is
+  # normal.
+  redis-queue:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: [redis-server, --maxmemory, 256mb, --maxmemory-policy, noeviction, --appendonly, 'yes']
+    volumes: ['redisqueue:/data']
+    networks: [data]
+    healthcheck: &redis-health
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  redis-cache:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: [redis-server, --maxmemory, 128mb, --maxmemory-policy, allkeys-lru, --save, '']
+    networks: [data]
+    healthcheck: *redis-health
+
+  # Keeps the files of customers, through the same API as Amazon S3.
+  storage:
+    <<: *service
+    image: &storage-image chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    command:
+      - server
+      - -s3
+      - -dir=/data
+      # Only the S3 API asks who is there. The rest of it would show every file to every container, so it stays inside.
+      - -ip=127.0.0.1
+      - -ip.bind=127.0.0.1
+      - -s3.ip.bind=0.0.0.0
+      # Counted, not derived from free space: each bucket needs several, also on a small disk.
+      - -volume.max=100
+      - -master.volumeSizeLimitMB=1024
+      - -s3.allowedOrigins=https://${DOMAIN:?}
+      # Otherwise it reports statistics to its maker.
+      - -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?}
+    volumes: ['storage:/data']
+    networks: [edge, data]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, 'http://127.0.0.1:8333/healthz']
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  # Creates the buckets. Safe to run again.
+  storage-setup:
+    profiles: [setup]
+    image: *storage-image
+    network_mode: service:storage
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        shell() { printf '%s\n' "$$@" | weed shell -master=127.0.0.1:9333; }
+        shell 's3.bucket.create -name saas-uploads' 's3.bucket.create -name saas-files' >/dev/null 2>&1 || true
+        shell s3.bucket.list | grep -c -E '^ *saas-(uploads|files)' | grep -qx 2
+
+  # Checks uploads for malware. It reads what strangers send, so it shares a network with the worker only.
+  clamav:
+    <<: *service
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    environment:
+      # Allows our largest file, and reports what it could not check completely instead of calling it clean.
+      CLAMD_CONF_StreamMaxLength: 101M
+      CLAMD_CONF_MaxFileSize: 101M
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      # Loading new signatures next to the old ones would double the memory.
+      CLAMD_CONF_ConcurrentDatabaseReload: 'no'
+    volumes: ['clamav:/var/lib/clamav']
+    mem_limit: 2g
+    networks: [scan]
+    healthcheck:
+      test: [CMD, clamdcheck.sh]
+      interval: 30s
+      timeout: 5s
+      start_period: 5m
+      start_interval: 2s
+
+  # Only without SMTP_URL: catches every email instead of sending it, for a demo or for staging. Its page is open to this
+  # server alone. From your computer: ssh -L 8025:127.0.0.1:8025 SERVER, then http://localhost:8025
+  mail:
+    <<: *service
+    profiles: [mail]
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ['/tmp:size=64m']
+    ports: ['127.0.0.1:8025:8025']
+    networks: [data, default]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+# Each part reaches only what it needs. `internal` means that there is no way out to the internet.
+networks:
+  # People reach Nginx through this one. IPv6 too, or everyone who uses it would arrive with the address of this server,
+  # and share one limit.
+  front: { name: saas-front, enable_ipv6: true }
+  # Nginx and what it leads to.
+  edge: { name: saas-edge, internal: true }
+  # What the application works with. Nginx, the pages and the AI service are not in it.
+  data: { name: saas-data, internal: true }
+  # PostgreSQL: only for PgBouncer and migrations.
+  db: { name: saas-db, internal: true }
+  # The AI service, the parts of the core that it works with, and PgBouncer.
+  ai: { name: saas-ai, internal: true }
+  # The virus scanner, which gets new signatures every day, and the worker.
+  scan: { name: saas-scan }
+
+volumes:
+  pgdata:
+  redisqueue:
+  storage:
+  clamav:

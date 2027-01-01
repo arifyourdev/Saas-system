@@ -46,6 +46,15 @@ jobs:
         if: failure()
         with: { name: 'report-${{ matrix.browser }}', path: apps/web/playwright-report, retention-days: 7 }
 
+  code:
+    name: Weaknesses in all of our code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: *checkout
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: sh scripts/scan.sh
+
   dependencies:
     name: Weaknesses found in what we use since yesterday
     runs-on: ubuntu-latest
@@ -53,13 +62,43 @@ jobs:
     steps:
       - uses: *checkout
         with: { persist-credentials: false }
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - uses: &trivy aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          {
-            scan-type: fs,
-            scan-ref: .,
-            scanners: vuln,
-            severity: 'HIGH,CRITICAL',
-            ignore-unfixed: true,
-            exit-code: '1',
-          }
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+
+  # What people are using may be older than the code here.
+  release:
+    name: Weaknesses found in the newest release since yesterday, ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # which release is the newest
+      packages: read # its images
+    strategy:
+      fail-fast: false
+      matrix: { image: [core, web, ai] }
+    steps:
+      - name: Which release is the newest?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&status=success&per_page=1"
+          version=$(gh api "$runs" --jq '.workflow_runs[0].head_sha // empty')
+          [ -z "$version" ] || echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/$IMAGE:$version" >>"$GITHUB_OUTPUT"
+      - uses: *trivy
+        if: steps.newest.outputs.image
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+        with:
+          image-ref: ${{ steps.newest.outputs.image }}
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'

@@ -3,7 +3,7 @@
 ## 6.1 Repository layout
 
 One repository, so an API change and its client change land together. `infra/terraform` and
-`infra/observability` do not exist yet.
+`infra/observability` come with Milestone 14.
 
 ```text
 saas-system/
@@ -24,7 +24,8 @@ saas-system/
 │   ├── tests/             Isolation, rules, concurrency and query plans
 │   └── tools/             Documentation and query-plan generators
 ├── infra/
-│   ├── compose/           Local environment, Nginx
+│   ├── compose/           Local environment, tests, scans
+│   ├── server/            Staging, demo or a small start on one server: Nginx, releases
 │   ├── terraform/
 │   └── observability/     Collector, dashboards, alerts
 ├── load/                  Load, stress and failure tests
@@ -46,7 +47,7 @@ Latest stable releases on 2026-12-27. Exact versions are pinned in the lockfile.
 | BullMQ, Zod, Kysely | 6, 4, 0.29 | |
 | pnpm | 11 | Version 12 is a native program that this Windows machine's Application Control policy blocks. Version 11 runs on Node.js |
 
-The same policy blocks the `@swc/core` package, so `tsc` compiles the backend. The compiler inside Next.js is not affected. Still to install before Milestone 13: Terraform.
+The same policy blocks the `@swc/core` package, so `tsc` compiles the backend. The compiler inside Next.js is not affected. Terraform for Milestone 14 can run in a container.
 
 ## 6.3 Changes to the milestone order
 
@@ -70,10 +71,10 @@ Milestone 2.
 
 | Milestone | To do | Why |
 |---|---|---|
-| 13 | Build the images with exactly the packages of the lockfile. `pnpm deploy --legacy` chooses versions again | The image could contain something that no test has seen |
-| 13 | A search for weaknesses in our own code on every pull request | [Promised](04-security.md#45-security-testing), and so far [done by hand](../testing/README.md#known-weaknesses) |
-| 13 | Keep the script files of earlier releases for some days | A page that was open during the release loads parts of itself later |
-| 14 | `/v1` and `/realtime` under the address of the web app, over HTTP/2 | First visits from far away: [2.9 → 2.4 s](../performance/README.md#the-first-page) |
+| 13, done | The images have exactly the packages of the lockfile. `pnpm deploy --legacy` chose versions again | The image could contain something that no test has seen |
+| 13, done | A search for weaknesses in our own code on every pull request | [Promised](04-security.md#45-security-testing), and done by hand before |
+| 13, done | The script files of earlier releases stay for a week | A page that was open during the release loads parts of itself later |
+| 14 | `/v1` and `/realtime` under the address of the web app, over HTTP/2. On a server of our own, Nginx [does it already](../delivery/README.md#nginx) | First visits from far away: [2.9 → 2.4 s](../performance/README.md#the-first-page) |
 | 14 | A new API server gets a few requests of our own before the load balancer sends it people | Measured: with 50 boards a second from the start, a new server took 1.1 s for each in its first two seconds, and 20 ms from the seventh on |
 | 14 | Load balancer: to the server with the fewest open requests | With taking turns, a slow server collects waiting requests |
 | 14 | Health check of the load balancer on `/health/live`, not `/health/ready` | AWS replaces servers that fail it. A failover of the database would restart all of them |
@@ -84,7 +85,7 @@ Milestone 2.
 
 Trunk-based: short branches, pull requests, squash merge to `main`. A merge deploys to staging. Production
 is a manual promotion of the same image. Unfinished work sits behind feature flags. Long-lived `develop`
-and release branches are avoided because they delay integration.
+and release branches are avoided because they delay integration. How it works is in the [delivery guide](../delivery/README.md).
 
 ## 6.5 Common mistakes this design avoids
 

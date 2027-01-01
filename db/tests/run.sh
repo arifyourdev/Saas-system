@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs every database test. Prints "ok" or "not ok" per check and fails if any check, or any script, fails.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 log=$(mktemp)
 q() { psql -X -q -At -v ON_ERROR_STOP=1 "$@" 2>&1; }
 

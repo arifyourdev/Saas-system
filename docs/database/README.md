@@ -231,5 +231,5 @@ Down migrations are for development. In production, fix problems with a new migr
 
 - Row-level security separates tenants, not projects. Private projects depend on application checks.
 - Local PostgreSQL uses a superuser for setup. `00_roles.sql` has not yet been run on RDS, where the
-  administrator has fewer rights. That will be checked in Milestone 13.
+  administrator has fewer rights. That will be checked in Milestone 14, which brings RDS.
 - Purging a very large organization is one long transaction. It is rare, and should run at a quiet time.

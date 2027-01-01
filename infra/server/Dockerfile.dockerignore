@@ -1,0 +1,6 @@
+# Send only what the image needs.
+*
+!db/bootstrap
+!db/migrations
+!infra/compose/pgbouncer
+!infra/server
